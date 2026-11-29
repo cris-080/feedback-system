@@ -14,7 +14,7 @@ export default function ForgotPassword({ status }) {
 
     return (
         <div className="min-h-screen flex bg-gray-50 font-sans">
-            <Head title="Reset Password - CLSU FMS" />
+            <Head title="Reset Password - SieL Feedback" />
 
             {/* Left Decorative Branding Panel (Visible on Desktop) */}
            <div className="w-full lg:w-1/2 min-h-[360px] lg:min-h-screen bg-gradient-to-br from-[#1E6031] via-[#1b552c] to-[#0f381c] p-8 sm:p-12 lg:p-16 text-white flex flex-col justify-between relative overflow-hidden">
@@ -32,7 +32,7 @@ export default function ForgotPassword({ status }) {
                     <div>
                      
                         <h1 className="text-2xl font-black tracking-tight leading-none text-white">
-                            CLSU <span className="text-[#FFD700]">FMS</span>
+                            SieL <span className="text-[#FFD700]">Feedback</span>
                         </h1>
                         <p className="text-[11px] text-white/70 uppercase tracking-widest font-medium">
                             Feedback Management System

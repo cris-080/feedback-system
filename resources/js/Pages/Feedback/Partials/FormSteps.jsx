@@ -2,10 +2,14 @@ import React from 'react';
 import FieldRenderer from './FieldRenderer';
 
 export const StepOne = ({ form, stepFields, data, setData, handleAnswerChange, departmentName, serviceProviders, ph_regions, steps }) => {
-    const demographicKeys = ['client type', 'sex', 'gender', 'age', 'region of residence'];
+    const demographicKeys = ['client type', 'if government', 'government agency', 'sex', 'gender', 'age', 'region of residence'];
     const transactionFields = stepFields.filter(f => !demographicKeys.some(key => f.field_label.toLowerCase().includes(key)));
     const demographicFields = stepFields.filter(f => demographicKeys.some(key => f.field_label.toLowerCase().includes(key)));
 
+    const clientTypeField = stepFields.find(f => f.field_label.trim().toLowerCase().startsWith('client type'));
+    const showGovDetails = Boolean(
+        clientTypeField && String(data.answers[clientTypeField.field_id] || '').toLowerCase().includes('government')
+    );
     return (
         <div className="space-y-4 animate-fade-in-up">
             <div className="border-b border-gray-200 pb-2 flex flex-col md:flex-row md:items-end justify-between">
@@ -44,12 +48,47 @@ export const StepOne = ({ form, stepFields, data, setData, handleAnswerChange, d
                             />
                         </div>
 
-                        {demographicFields.map(field => (
-                            <div key={field.field_id}>
-                                <label className="block text-xs font-bold uppercase tracking-wider text-gray-800 mb-1">{field.field_label} {field.is_required ? <span className="text-red-500">*</span> : null}</label>
-                                <FieldRenderer field={field} data={data} handleAnswerChange={handleAnswerChange} departmentName={departmentName} serviceProviders={serviceProviders} ph_regions={ph_regions} steps={steps} />
-                            </div>
-                        ))}
+                        {demographicFields.map(field => {
+                            const lowerLabel = field.field_label.toLowerCase();
+                            const isGovDetails = lowerLabel.includes('if government') || lowerLabel.includes('government agency');
+
+                            if (isGovDetails && !showGovDetails) return null;
+
+                            if (isGovDetails) {
+                                return (
+                                    <div key={field.field_id} className="bg-emerald-50/90 p-3.5 rounded-lg border border-emerald-200 shadow-xs animate-fade-in-up">
+                                        <label className="flex items-center text-xs font-bold uppercase tracking-wider text-[#1E6031] mb-1.5">
+                                            <i className="fa-solid fa-building-columns mr-2 text-[#009639]"></i>
+                                            <span>
+                                                {field.field_label}
+                                                {field.is_required ? (
+                                                    <span className="text-red-500 ml-1">*</span>
+                                                ) : (
+                                                    !lowerLabel.includes('optional') && (
+                                                        <span className="text-[11px] font-medium normal-case text-emerald-700/80 ml-1.5">(Optional)</span>
+                                                    )
+                                                )}
+                                            </span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            className="w-full border-emerald-300 rounded-md focus:ring-[#1E6031] focus:border-[#1E6031] py-2.5 px-3 text-sm bg-white shadow-xs placeholder:text-gray-400"
+                                            placeholder="e.g., DepEd, LGU, CHED, DENR..."
+                                            value={data.answers[field.field_id] || ''}
+                                            onChange={(e) => handleAnswerChange(field.field_id, e.target.value)}
+                                            required={Boolean(field.is_required && showGovDetails)}
+                                        />
+                                    </div>
+                                );
+                            }
+
+                            return (
+                                <div key={field.field_id}>
+                                    <label className="block text-xs font-bold uppercase tracking-wider text-gray-800 mb-1">{field.field_label} {field.is_required ? <span className="text-red-500">*</span> : null}</label>
+                                    <FieldRenderer field={field} data={data} handleAnswerChange={handleAnswerChange} departmentName={departmentName} serviceProviders={serviceProviders} ph_regions={ph_regions} steps={steps} />
+                                </div>
+                            );
+                        })}
                     </div>
                 </div>
 

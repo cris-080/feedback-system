@@ -41,10 +41,15 @@ export default function EditForm({ currentForm, existingFields, departments, dep
         step_2_instruction: formDetails?.step_2_instruction || 'The Citizen’s Charter is an official document that reflects the services of a government agency/office including its requirements, fees and processing times among others.',
     });
 
-    const [undoQueue, setUndoQueue] = useState(null);
+   const [undoQueue, setUndoQueue] = useState(null);
     
     // --- NEW: Track Unlocked Fields ---
     const [unlockedFields, setUnlockedFields] = useState([]);
+
+    // --- Drag-and-Drop Reordering State ---
+    const [draggableFieldId, setDraggableFieldId] = useState(null);
+    const [draggedField, setDraggedField] = useState(null);
+    const [dragOverFieldId, setDragOverFieldId] = useState(null);
 
     useEffect(() => {
         if (data.form_type === 'CC' && data.title !== "CITIZEN'S CHARTER FEEDBACK FORM") {
@@ -245,6 +250,71 @@ export default function EditForm({ currentForm, existingFields, departments, dep
         }
     };
 
+    // --- Drag-and-Drop & Up/Down Reordering (Within Step) ---
+    const reorderStepField = (stepNumber, sourceFieldId, targetFieldId) => {
+        if (!sourceFieldId || !targetFieldId || sourceFieldId === targetFieldId) return;
+
+        setData((currentData) => {
+            const stepFields = currentData.fields.filter((f) => f.step_number === stepNumber);
+            const fromIndex = stepFields.findIndex((f) => f.field_id === sourceFieldId);
+            const toIndex = stepFields.findIndex((f) => f.field_id === targetFieldId);
+
+            if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) {
+                return currentData;
+            }
+
+            const reorderedStep = [...stepFields];
+            const [movedItem] = reorderedStep.splice(fromIndex, 1);
+            reorderedStep.splice(toIndex, 0, movedItem);
+
+            let stepCursor = 0;
+            const nextFields = currentData.fields.map((f) =>
+                f.step_number === stepNumber ? reorderedStep[stepCursor++] : f
+            );
+
+            return { ...currentData, fields: nextFields };
+        });
+    };
+
+    const moveQuestion = (stepNumber, fieldId, direction) => {
+        const stepFields = data.fields.filter((f) => f.step_number === stepNumber);
+        const currentIndex = stepFields.findIndex((f) => f.field_id === fieldId);
+        const targetIndex = currentIndex + direction;
+        if (currentIndex === -1 || targetIndex < 0 || targetIndex >= stepFields.length) return;
+        reorderStepField(stepNumber, fieldId, stepFields[targetIndex].field_id);
+    };
+
+    const handleDragStart = (e, stepNumber, fieldId) => {
+        setDraggedField({ stepNumber, fieldId });
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(fieldId));
+    };
+
+    const handleDragOver = (e, stepNumber, fieldId) => {
+        if (!draggedField || draggedField.stepNumber !== stepNumber) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (dragOverFieldId !== fieldId) {
+            setDragOverFieldId(fieldId);
+        }
+    };
+
+    const handleDrop = (e, stepNumber, targetFieldId) => {
+        e.preventDefault();
+        if (draggedField && draggedField.stepNumber === stepNumber) {
+            reorderStepField(stepNumber, draggedField.fieldId, targetFieldId);
+        }
+        setDraggedField(null);
+        setDragOverFieldId(null);
+        setDraggableFieldId(null);
+    };
+
+    const handleDragEnd = () => {
+        setDraggedField(null);
+        setDragOverFieldId(null);
+        setDraggableFieldId(null);
+    };
+
    const submitForm = (e) => {
         e.preventDefault();
         const formId = currentForm?.data?.form_id || currentForm?.form_id || currentForm?.id;
@@ -357,7 +427,13 @@ export default function EditForm({ currentForm, existingFields, departments, dep
                         </div>
 
                         <hr className="my-8 border-gray-200" />
-                        <h4 className="text-xl font-bold text-center text-gray-800 mb-8">Construct Your Form Canvas</h4>
+                        <div className="text-center mb-8">
+                            <h4 className="text-xl font-bold text-gray-800">Construct Your Form Canvas</h4>
+                            <p className="inline-flex items-center gap-2 mt-2 px-4 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-xs font-medium text-blue-800">
+                                <i className="fa-solid fa-grip-vertical text-blue-600"></i>
+                                <span>Drag and drop question cards using the grip handle (or click the up/down arrows) to reorder questions within each step.</span>
+                            </p>
+                        </div>
                         
                         {[1, 2, 3, 4].map(step => {
                             if (step === 2 && data.form_type === 'Non-CC') return null;
@@ -388,7 +464,7 @@ export default function EditForm({ currentForm, existingFields, departments, dep
                                         </div>
                                     )}
                                     
-                                    {data.fields.filter(f => f.step_number === step).map((field, index) => {
+                                    {data.fields.filter(f => f.step_number === step).map((field, index, stepFields) => {
                                         
                                         // --- UPDATED LOCK LOGIC ---
                                         const normalizedLabel = field.field_label.trim().replace(/:$/, '');
@@ -399,24 +475,70 @@ export default function EditForm({ currentForm, existingFields, departments, dep
                                         
                                         const isLocked = isSystemManaged && !unlockedFields.includes(field.field_id); 
                                         const requiresOptions = ['dropdown', 'radio', 'radio_card', 'multiselect'].includes(field.input_type);
+                                        const isDragging = draggedField?.fieldId === field.field_id;
+                                        const isDragOver = dragOverFieldId === field.field_id && draggedField?.stepNumber === step && !isDragging;
 
                                         return (
-                                            <div key={`field-${step}-${field.field_id}-${index}`} className={`p-5 mb-5 rounded-md border ${isLocked ? 'bg-gray-100 border-gray-300 border-l-4 border-l-gray-500' : 'bg-gray-50 border-gray-200 border-l-4 border-l-blue-500'} relative`}>
+                                            <div
+                                                key={`field-${step}-${field.field_id}`}
+                                                draggable={draggableFieldId === field.field_id}
+                                                onDragStart={(e) => handleDragStart(e, step, field.field_id)}
+                                                onDragOver={(e) => handleDragOver(e, step, field.field_id)}
+                                                onDrop={(e) => handleDrop(e, step, field.field_id)}
+                                                onDragEnd={handleDragEnd}
+                                                className={`p-5 mb-5 rounded-md border transition-all relative ${
+                                                    isLocked ? 'bg-gray-100 border-gray-300 border-l-4 border-l-gray-500' : 'bg-gray-50 border-gray-200 border-l-4 border-l-blue-500'
+                                                } ${isDragging ? 'opacity-40 scale-[0.99]' : ''} ${
+                                                    isDragOver ? 'ring-2 ring-blue-500 border-blue-400 bg-blue-50/40' : ''
+                                                }`}
+                                            >
                                                 
-                                                {/* CONDITIONAL TOGGLE / REMOVE CONTROLS */}
-                                                {isSystemManaged ? (
-                                                    <div className="absolute top-4 right-4 flex items-center">
+                                                {/* CARD HEADER: DRAG HANDLE, MOVE CONTROLS & LOCK/REMOVE */}
+                                                <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-gray-200/80">
+                                                    <div className="flex items-center gap-2">
+                                                        <span
+                                                            onMouseEnter={() => setDraggableFieldId(field.field_id)}
+                                                            onMouseLeave={() => { if (!draggedField) setDraggableFieldId(null); }}
+                                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-gray-200 text-gray-500 hover:text-blue-600 hover:border-blue-300 cursor-grab active:cursor-grabbing select-none text-xs font-semibold shadow-xs transition"
+                                                            title="Drag to reorder question"
+                                                        >
+                                                            <i className="fa-solid fa-grip-vertical"></i>
+                                                            <span>#{index + 1}</span>
+                                                        </span>
+                                                        <div className="inline-flex items-center rounded border border-gray-200 bg-white overflow-hidden">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => moveQuestion(step, field.field_id, -1)}
+                                                                disabled={index === 0}
+                                                                className="px-2 py-1 text-gray-500 hover:bg-gray-100 hover:text-blue-600 disabled:opacity-30 disabled:cursor-not-allowed transition text-xs"
+                                                                title="Move Up"
+                                                            >
+                                                                <i className="fa-solid fa-arrow-up"></i>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => moveQuestion(step, field.field_id, 1)}
+                                                                disabled={index === stepFields.length - 1}
+                                                                className="px-2 py-1 text-gray-500 hover:bg-gray-100 hover:text-blue-600 border-l border-gray-200 disabled:opacity-30 disabled:cursor-not-allowed transition text-xs"
+                                                                title="Move Down"
+                                                            >
+                                                                <i className="fa-solid fa-arrow-down"></i>
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    {isSystemManaged ? (
                                                         <button type="button" onClick={() => toggleLock(field.field_id)} 
                                                             className={`px-3 py-1.5 rounded text-xs font-bold transition flex items-center ${isLocked ? 'bg-gray-200 text-gray-600 hover:bg-amber-100 hover:text-amber-700' : 'bg-amber-100 text-amber-700 hover:bg-gray-200 hover:text-gray-600'}`}>
                                                             <i className={`fa-solid ${isLocked ? 'fa-lock' : 'fa-unlock'} mr-1.5`}></i> 
                                                             {isLocked ? 'Auto-Synced' : 'Unlocked'}
                                                         </button>
-                                                    </div>
-                                                ) : (
-                                                    <button type="button" onClick={() => removeQuestion(field.field_id)} className="absolute top-4 right-4 text-red-500 hover:text-red-700 text-sm font-bold">
-                                                        <i className="fa-solid fa-xmark mr-1"></i> Remove
-                                                    </button>
-                                                )}
+                                                    ) : (
+                                                        <button type="button" onClick={() => removeQuestion(field.field_id)} className="text-red-500 hover:text-red-700 text-sm font-bold">
+                                                            <i className="fa-solid fa-xmark mr-1"></i> Remove
+                                                        </button>
+                                                    )}
+                                                </div>
 
                                                 <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
                                                     <div className="md:col-span-7">

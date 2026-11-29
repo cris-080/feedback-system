@@ -44,7 +44,7 @@ class FormField extends Model
     public static function getBaselineFieldsFormatted()
     {
         return [
-            // --- STEP 1: GENERAL TRANSACTION PROFILE ---
+           // --- STEP 1: GENERAL TRANSACTION PROFILE ---
             [
                 'field_id' => 'temp_1',
                 'step_number' => 1,
@@ -52,6 +52,15 @@ class FormField extends Model
                 'input_type' => 'radio',
                 'is_required' => true,
                 'options' => ['Citizen', 'Business', 'Government']
+            ],
+
+            [
+                'field_id' => 'temp_1b',
+                'step_number' => 1,
+                'field_label' => 'If Government, please specify agency/office:',
+                'input_type' => 'text',
+                'is_required' => false,
+                'options' => []
             ],
 
               [

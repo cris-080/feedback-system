@@ -25,6 +25,7 @@ Route::prefix('focal')->name('focalperson.')->group(function () {
     // ----------------------
 
     Route::get('/feedbacks', [FeedbackController::class, 'index'])->name('feedbacks.index');
+    Route::get('/feedbacks/print', [FeedbackController::class, 'print'])->name('feedbacks.print');
     Route::get('/forms', [FormController::class, 'focalPersonIndex'])->name('forms.index');
     
     // My Department Config

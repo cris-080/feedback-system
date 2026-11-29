@@ -19,7 +19,7 @@ class HarassmentAlertMail extends Mailable
 
     public function build()
     {
-        return $this->subject('🚨 URGENT: Harassment Report Submitted (CLSU FMS)')
+       return $this->subject('🚨 URGENT: Harassment Report Submitted (SieL Feedback)')
                     ->view('emails.harassment_alert');
     }
 }

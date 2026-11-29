@@ -34,7 +34,7 @@ export default function Accounts({ accounts, departments, roles, filters }) {
             if (departmentFilter) queryParams.department = departmentFilter;
 
             router.get(
-                route('superadmin.users.index'),
+                route(`${routePrefix}.users.index`),
                 queryParams,
                 { preserveState: true, preserveScroll: true, replace: true }
             );
@@ -140,10 +140,10 @@ export default function Accounts({ accounts, departments, roles, filters }) {
         setShowRoleModal(true);
     };
 
-    const handleRoleSubmit = (e) => {
+   const handleRoleSubmit = (e) => {
         e.preventDefault();
         if (editingRole) {
-            putRole(route('superadmin.roles.update', editingRole.role_id), {
+            putRole(route(`${routePrefix}.roles.update`, editingRole.role_id), {
                 preserveScroll: true,
                 onSuccess: () => {
                     setShowRoleModal(false);
@@ -167,7 +167,7 @@ export default function Accounts({ accounts, departments, roles, filters }) {
         };
 
         if (isEditing) {
-            put(route('superadmin.users.update', editUserId), {
+            put(route(`${routePrefix}.users.update`, editUserId), {
                 replace: true,
                 onSuccess: () => {
                     closeModal();
@@ -183,7 +183,7 @@ export default function Accounts({ accounts, departments, roles, filters }) {
                 onError: handleValidationError,
             });
         } else {
-            post(route('superadmin.users.store'), {
+            post(route(`${routePrefix}.users.store`), {
                 replace: true,
                 onSuccess: () => {
                     closeModal();
@@ -196,8 +196,8 @@ export default function Accounts({ accounts, departments, roles, filters }) {
 
    // 1. ARCHIVE ACCOUNT (Formerly Delete)
     const handleArchive = (user) => {
-        // Prevent self-archiving (assuming auth.user.id is available via usePage().props)
-        if (user.user_id === auth?.user?.user_id) {
+        const currentUserId = auth?.user?.id ?? auth?.user?.user_id;
+        if (String(user.user_id) === String(currentUserId)) {
             Swal.fire('Action Denied', 'You cannot archive your own active session.', 'error');
             return;
         }
@@ -217,7 +217,7 @@ export default function Accounts({ accounts, departments, roles, filters }) {
             confirmButtonText: '<i class="fa-solid fa-box-archive"></i> Yes, Archive it!'
         }).then((result) => {
             if (result.isConfirmed) {
-                router.delete(route('superadmin.users.destroy', user.user_id), { 
+                router.delete(route(`${routePrefix}.users.destroy`, user.user_id), {
                     preserveScroll: true,
                     onSuccess: () => {
                         Swal.fire({ title: 'Archived!', text: 'The user account has been moved to archives.', icon: 'success', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false });
@@ -243,7 +243,7 @@ export default function Accounts({ accounts, departments, roles, filters }) {
                 confirmButtonText: '<i class="fa-solid fa-check"></i> Yes, Restore!'
             }).then((result) => {
                 if (result.isConfirmed) {
-                    router.patch(route('superadmin.users.suspend', userId), {}, {
+                    router.patch(route(`${routePrefix}.users.suspend`, userId), {}, {
                         preserveScroll: true,
                         onSuccess: () => {
                             Swal.fire({ title: 'Success!', text: 'Account access restored.', icon: 'success', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false });
@@ -268,10 +268,10 @@ export default function Accounts({ accounts, departments, roles, filters }) {
                         return 'You need to provide a reason for the suspension!';
                     }
                 }
-            }).then((result) => {
+           }).then((result) => {
                 if (result.isConfirmed) {
                     // Pass the typed reason to the backend
-                    router.patch(route('superadmin.users.suspend', userId), { reason: result.value }, {
+                    router.patch(route(`${routePrefix}.users.suspend`, userId), { reason: result.value }, {
                         preserveScroll: true,
                         onSuccess: () => {
                             Swal.fire({ title: 'Suspended!', text: 'Account access revoked.', icon: 'success', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false });
@@ -292,10 +292,9 @@ export default function Accounts({ accounts, departments, roles, filters }) {
             confirmButtonColor: '#3b82f6',
             cancelButtonColor: '#6b7280',
             confirmButtonText: '<i class="fa-solid fa-key"></i> Yes, Reset!'
-        }).then((result) => {
+       }).then((result) => {
             if (result.isConfirmed) {
-                // Point this to a new route in your web.php
-                router.post(route('superadmin.users.reset-password', userId), {}, {
+                router.post(route(`${routePrefix}.users.reset-password`, userId), {}, {
                     preserveScroll: true,
                     onSuccess: () => {
                         // The backend should ideally flash the new temporary password to the frontend so the admin can copy it!

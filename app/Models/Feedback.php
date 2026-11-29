@@ -40,9 +40,9 @@ class Feedback extends Model
      * Process and store the submitted feedback, answers, and AI sentiment.
      * Note: This method is now called repeatedly by the controller if multiple services are selected.
      */
-    public static function processSubmission(array $validated)
+    public static function processSubmission(array $validated): string
     {
-        DB::transaction(function () use ($validated) {
+        $controlNumber = DB::transaction(function () use ($validated) {
             $qrRecord = DB::table('qr_code')
                 ->select('qr_id')
                 ->where('department_id', $validated['department_id'])
@@ -88,10 +88,14 @@ class Feedback extends Model
             if (!empty($answersToInsert)) {
                 DB::table('feedback_answers')->insert($answersToInsert);
             }
+
+            return $controlNumber;
         });
 
         // REAL-TIME TRIGGER: Instantly update charts and notification bells for relevant roles
         event(new \App\Events\SystemDataUpdated('all', $validated['department_id'] ?? null));
+
+        return $controlNumber;
     }
 
     public static function getTotalCount()
@@ -763,10 +767,10 @@ class Feedback extends Model
     }
 
    /**
-     * Get paginated feedback datastore, handling search, sentiment filtering, 
-     * preset filters, department filtering, RBAC scoping, and JSON answer mapping.
+     * Build the base Feedback Datastore query with RBAC scoping, search,
+     * sentiment, department, and one-click preset filters.
      */
-    public static function getPaginatedDatastore($user, array $filters, $perPage = 10)
+    private static function buildDatastoreQuery($user, array $filters)
     {
         $rawRole = strtolower(trim($user->role ?? ''));
         $isSuperAdmin = $rawRole === 'superadmin';
@@ -789,47 +793,7 @@ class Feedback extends Model
                 'sentiment_analysis.confidence_score as sentiment_score'
             );
 
-        if ($isFeedbackCommittee) {
-            $reportQuery = DB::table('reports')->whereIn('status', ['Submitted', 'Approved']);
-
-            if (Schema::hasColumn('reports', 'deleted_at')) {
-                $reportQuery->whereNull('deleted_at');
-            }
-
-            $reportQuery->where(function ($q) {
-                $q->whereNull('report_data->metadata->is_deleted')
-                  ->orWhere('report_data->metadata->is_deleted', false);
-            });
-
-            $fcReports = $reportQuery->get(['department_id', 'start_date', 'end_date', 'report_data']);
-            $auditedIds = [];
-
-            foreach ($fcReports as $r) {
-                $data = json_decode($r->report_data, true);
-                if (!empty($data['feedbacks_logged']) && is_array($data['feedbacks_logged'])) {
-                    $auditedIds = array_merge($auditedIds, $data['feedbacks_logged']);
-                } else {
-                    $fbQuery = DB::table('feedback')
-                        ->join('forms', 'feedback.form_id', '=', 'forms.form_id')
-                        ->whereNull('feedback.deleted_at')
-                        ->whereDate('feedback.submitted_at', '>=', $r->start_date)
-                        ->whereDate('feedback.submitted_at', '<=', $r->end_date);
-
-                    if ($r->department_id) {
-                        $fbQuery->where('forms.department_id', $r->department_id);
-                    }
-
-                    $auditedIds = array_merge($auditedIds, $fbQuery->pluck('feedback.response_id')->toArray());
-                }
-            }
-
-            $auditedIds = array_values(array_unique($auditedIds));
-            $query->whereIn('feedback.response_id', !empty($auditedIds) ? $auditedIds : [0]);
-
-            if (!empty($department)) {
-                $query->where('department.department_name', $department);
-            }
-        } elseif (!$isSuperAdmin) {
+        if (!$isSuperAdmin && !$isFeedbackCommittee) {
             $query->where('forms.department_id', $user->department_id);
         } elseif (!empty($department)) {
             $query->where('department.department_name', $department);
@@ -893,7 +857,6 @@ class Feedback extends Model
             $query->where('sentiment_analysis.sentiment', $sentiment);
         }
 
-        // Apply One-Click Preset Filters
         if (!empty($preset)) {
             switch ($preset) {
                 case 'harassment':
@@ -951,9 +914,18 @@ class Feedback extends Model
             }
         }
 
-        $feedbacks = $query->orderBy('feedback.submitted_at', 'desc')
-                           ->paginate($perPage)
-                           ->withQueryString();
+        return $query;
+    }
+
+    /**
+     * Get paginated feedback datastore with mapped answers.
+     */
+    public static function getPaginatedDatastore($user, array $filters, $perPage = 10)
+    {
+        $feedbacks = self::buildDatastoreQuery($user, $filters)
+            ->orderBy('feedback.submitted_at', 'desc')
+            ->paginate($perPage)
+            ->withQueryString();
 
         $feedbacks->getCollection()->transform(function ($feedback) {
             $answers = DB::table('feedback_answers')
@@ -961,11 +933,40 @@ class Feedback extends Model
                 ->where('feedback_answers.response_id', $feedback->response_id)
                 ->pluck('feedback_answers.answer_text', 'form_fields.field_label')
                 ->toArray();
-            
-            $feedback->answers = (object) $answers; 
+
+            $feedback->answers = (object) $answers;
             return $feedback;
         });
 
         return $feedbacks;
+    }
+
+    /**
+     * Get ALL matching feedback datastore rows (unpaginated) for printing.
+     */
+    public static function getDatastoreForPrint($user, array $filters)
+    {
+        $rows = self::buildDatastoreQuery($user, $filters)
+            ->orderBy('feedback.submitted_at', 'desc')
+            ->get();
+
+        $responseIds = $rows->pluck('response_id')->all();
+
+        $harassmentIds = !empty($responseIds)
+            ? DB::table('feedback_answers as fa')
+                ->join('form_fields as ff', 'fa.field_id', '=', 'ff.field_id')
+                ->whereIn('fa.response_id', $responseIds)
+                ->where('ff.field_label', 'LIKE', '%harassment%')
+                ->where('ff.field_label', 'NOT LIKE', '%detail%')
+                ->where('ff.field_label', 'NOT LIKE', '%if yes%')
+                ->whereRaw("LOWER(TRIM(fa.answer_text)) = 'yes'")
+                ->pluck('fa.response_id')
+                ->flip()
+            : collect();
+
+        return $rows->map(function ($row) use ($harassmentIds) {
+            $row->has_harassment = $harassmentIds->has($row->response_id);
+            return $row;
+        });
     }
 }

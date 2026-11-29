@@ -6,9 +6,11 @@ import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
 
 export default function Departments({ departments, filters, isSuperAdmin }) {
-    const { flash, auth } = usePage().props;
+   const { flash, auth } = usePage().props;
     const rawRole = auth?.user?.role?.toLowerCase()?.trim() || '';
-    const routePrefix = (rawRole === 'feedback committee' || rawRole === 'feedbackcommittee') ? 'feedback_committee' : 'superadmin';
+    const isFeedbackCommittee = rawRole === 'feedback committee' || rawRole === 'feedbackcommittee';
+    const canManage = Boolean(isSuperAdmin || isFeedbackCommittee);
+    const routePrefix = isFeedbackCommittee ? 'feedback_committee' : 'superadmin';
     const [activeServiceDept, setActiveServiceDept] = useState(null);
     const [activePositionDept, setActivePositionDept] = useState(null);
     const [activeProviderDept, setActiveProviderDept] = useState(null);
@@ -178,7 +180,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
         };
 
         if (isEditing) {
-            put(route('superadmin.departments.update', editDeptId), {
+            put(route(`${routePrefix}.departments.update`, editDeptId), {
                 replace: true,
                 onSuccess: () => {
                     closeModal();
@@ -187,7 +189,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
                 onError: handleValidationError
             });
         } else {
-            post(route('superadmin.departments.store'), {
+            post(route(`${routePrefix}.departments.store`), {
                 replace: true,
                 onSuccess: () => {
                     closeModal();
@@ -209,7 +211,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
             confirmButtonText: 'Yes, Archive it!'
         }).then((result) => {
             if (result.isConfirmed) {
-                router.delete(route('superadmin.departments.destroy', id), { 
+                router.delete(route(`${routePrefix}.departments.destroy`, id), { 
                     preserveScroll: true,
                     onSuccess: () => { Swal.fire({ title: 'Archived!', text: 'The department has been successfully archived.', icon: 'success', confirmButtonColor: '#009639' }); }
                 });
@@ -228,7 +230,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
             return;
         }
 
-        postService(route('superadmin.departments.services.store', deptId), {
+        postService(route(`${routePrefix}.departments.services.store`, deptId), {
             preserveScroll: true,
             onSuccess: () => { resetService(); setActiveServiceDept(null); Swal.fire({ title: 'Service Added!', icon: 'success', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false }); },
         });
@@ -245,7 +247,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
             confirmButtonText: 'Remove'
         }).then((result) => {
             if (result.isConfirmed) {
-                router.delete(route('superadmin.departments.services.destroy', serviceId), { 
+                router.delete(route(`${routePrefix}.departments.services.destroy`, serviceId), {
                     preserveScroll: true,
                     onSuccess: () => { Swal.fire({ title: 'Removed!', text: 'The service has been removed.', icon: 'success', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false }); }
                 });
@@ -264,7 +266,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
             return;
         }
 
-        postPosition(route('superadmin.departments.positions.store', deptId), {
+        postPosition(route(`${routePrefix}.departments.positions.store`, deptId), {
             preserveScroll: true,
             onSuccess: () => { resetPosition(); setActivePositionDept(null); Swal.fire({ title: 'Position Added!', icon: 'success', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false }); },
         });
@@ -281,7 +283,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
             confirmButtonText: 'Remove'
         }).then((result) => {
             if (result.isConfirmed) {
-                router.delete(route('superadmin.departments.positions.destroy', positionId), { 
+                router.delete(route(`${routePrefix}.departments.positions.destroy`, positionId), { 
                     preserveScroll: true,
                     onSuccess: () => { Swal.fire({ title: 'Removed!', text: 'The position has been removed.', icon: 'success', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false }); }
                 });
@@ -300,7 +302,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
             return;
         }
 
-        postProvider(route('superadmin.departments.providers.store', deptId), {
+        postProvider(route(`${routePrefix}.departments.providers.store`, deptId), {
             preserveScroll: true,
             onSuccess: () => { resetProvider(); setActiveProviderDept(null); Swal.fire({ title: 'Provider Added!', icon: 'success', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false }); },
         });
@@ -316,7 +318,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
             confirmButtonText: 'Remove'
         }).then((result) => {
             if (result.isConfirmed) {
-                router.delete(route('superadmin.departments.providers.destroy', providerId), { 
+                router.delete(route(`${routePrefix}.departments.providers.destroy`, providerId), { 
                     preserveScroll: true,
                     onSuccess: () => { Swal.fire({ title: 'Removed!', text: 'The provider has been removed.', icon: 'success', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false }); }
                 });
@@ -334,7 +336,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
 
     const handleBulkSubmit = (e) => {
         e.preventDefault();
-        postBulk(route('superadmin.departments.positions.bulk'), {
+        postBulk(route(`${routePrefix}.departments.positions.bulk`), {
             onSuccess: () => {
                 setShowBulkModal(false);
                 resetBulk();
@@ -397,7 +399,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
                         </div>
 
                         <div className="flex flex-col sm:flex-row gap-2 w-full xl:w-auto">
-                            {isSuperAdmin && (
+                            {canManage && (
                                 <>
                                     <button onClick={openBulkModal} className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-md font-semibold transition shadow-sm whitespace-nowrap w-full sm:w-auto flex items-center justify-center">
                                         <i className="fa-solid fa-layer-group mr-2"></i> Bulk Add Position
@@ -425,7 +427,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
                                         <th className="px-5 py-4 text-center font-semibold uppercase tracking-wider">Services</th>
                                         <th className="px-5 py-4 text-center font-semibold uppercase tracking-wider">Positions</th>
                                         <th className="px-5 py-4 text-center font-semibold uppercase tracking-wider">Providers</th>
-                                       {isSuperAdmin && (
+                                       {canManage && (
                                             <th className="px-5 py-4 text-center text-xs font-bold uppercase tracking-wider whitespace-nowrap">Actions</th>
                                         )}
                                     </tr>
@@ -503,8 +505,8 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
                                                             </div>
                                                         </td>
                                                         
-                                                        {/* Actions */}
-                                                        {isSuperAdmin && (
+                                                       {/* Actions */}
+                                                        {canManage && (
                                                             <td className="px-5 py-4 text-center space-x-2 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                                                                 <button 
                                                                     onClick={() => openModal(dept)}
@@ -527,7 +529,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
                                                     {/* --- EXPANDED DETAILS ACCORDION --- */}
                                                     {isExpanded && (
                                                         <tr className="bg-gray-50/60 border-l-4 border-l-blue-500 shadow-inner">
-                                                            <td colSpan={isSuperAdmin ? 6 : 5} className="px-8 py-6">
+                                                            <td colSpan={canManage ? 6 : 5} className="px-8 py-6">
                                                                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-in">
                                                                     
                                                                     {/* Details: Services */}
@@ -587,7 +589,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
 
                                                                 </div>
                                                                 
-                                                                {isSuperAdmin && (
+                                                                {canManage && (
                                                                     <div className="mt-4 flex justify-end">
                                                                     
                                                                     </div>

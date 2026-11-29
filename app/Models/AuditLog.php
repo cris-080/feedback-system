@@ -20,7 +20,9 @@ class AuditLog extends Model
         'module',
         'details',
         'ip_address',
-        'created_at'
+        'created_at',
+        'is_cleared_by_superadmin',
+        'is_cleared_by_committee',
     ];
 
     // Relationship to Account
@@ -81,21 +83,56 @@ class AuditLog extends Model
             $query->whereDate('created_at', '<=', $dateTo);
         });
     }
-
-    /**
-     * Retrieves unique modules for dropdown filters.
+/**
+     * Scope audit logs to the active role's independent view.
      */
-    public static function getDistinctModules()
+    public function scopeVisibleToRole($query, ?string $role = null)
     {
-        return self::select('module')->distinct()->orderBy('module')->pluck('module');
+        $normalizedRole = strtolower(trim($role ?? ''));
+
+        if (in_array($normalizedRole, ['feedback committee', 'feedbackcommittee'])) {
+            return $query->withTrashed()->where('is_cleared_by_committee', false);
+        }
+
+        if ($normalizedRole === 'superadmin') {
+            return $query->withTrashed()->where('is_cleared_by_superadmin', false);
+        }
+
+        return $query;
     }
 
     /**
-     * Clears SuperAdmin audit logs and immediately creates a record of the action.
+     * Retrieves unique modules for dropdown filters based on the role's visible logs.
      */
-    public static function clearAllLogs()
+    public static function getDistinctModules(?string $role = null)
     {
-        self::query()->delete();
-        self::logAction('Deleted', 'System Administration', 'SuperAdmin cleared all system audit logs from the main dashboard.');
+        return self::visibleToRole($role)
+            ->select('module')
+            ->distinct()
+            ->orderBy('module')
+            ->pluck('module');
+    }
+
+    /**
+     * Clears audit logs only for the calling role's view without affecting other roles.
+     */
+    public static function clearAllLogs(?string $role = null)
+    {
+        $normalizedRole = strtolower(trim($role ?? auth()->user()->role ?? ''));
+
+        if (in_array($normalizedRole, ['feedback committee', 'feedbackcommittee'])) {
+            self::withTrashed()
+                ->where('is_cleared_by_committee', false)
+                ->update(['is_cleared_by_committee' => true]);
+
+            self::logAction('Deleted', 'System Administration', 'Feedback Committee cleared all system audit logs from their view.');
+            return;
+        }
+
+        self::withTrashed()
+            ->where('is_cleared_by_superadmin', false)
+            ->update(['is_cleared_by_superadmin' => true]);
+
+        self::logAction('Deleted', 'System Administration', 'SuperAdmin cleared all system audit logs from their view.');
     }
 }

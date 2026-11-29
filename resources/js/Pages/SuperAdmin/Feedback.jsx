@@ -7,8 +7,19 @@ import Pagination from '@/Components/Pagination';
 
 export default function Feedback({ feedbacks, isSuperAdmin, isFeedbackCommittee = false, uniqueDepartments = [] }) {
     // --- MODAL STATE ---
+    // --- MODAL STATE ---
     const [selectedFeedback, setSelectedFeedback] = useState(null);
     const [animateModal, setAnimateModal] = useState(false);
+    const [isPrinting, setIsPrinting] = useState(false);
+    const printIframeRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (printIframeRef.current && printIframeRef.current.parentNode) {
+                printIframeRef.current.parentNode.removeChild(printIframeRef.current);
+            }
+        };
+    }, []);
 
     // --- SEARCH & FILTER STATE ---
     const queryParams = new URLSearchParams(window.location.search);
@@ -60,6 +71,66 @@ export default function Feedback({ feedbacks, isSuperAdmin, isFeedbackCommittee 
             setSelectedFeedback(null);
         }, 300);
     };
+
+    const handlePrint = () => {
+        if (isPrinting) return;
+
+        const params = new URLSearchParams();
+        if (searchQuery.trim()) params.set('search', searchQuery.trim());
+        if (sentimentFilter) params.set('sentiment', sentimentFilter);
+        if (presetFilter) params.set('preset', presetFilter);
+        if (departmentFilter) params.set('department', departmentFilter);
+
+        const basePath = window.location.pathname.replace(/\/$/, '');
+        const queryString = params.toString();
+        const printUrl = `${basePath}/print${queryString ? `?${queryString}` : ''}`;
+
+        if (printIframeRef.current && printIframeRef.current.parentNode) {
+            printIframeRef.current.parentNode.removeChild(printIframeRef.current);
+            printIframeRef.current = null;
+        }
+
+        setIsPrinting(true);
+
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        iframe.style.visibility = 'hidden';
+
+        iframe.onload = () => {
+            setIsPrinting(false);
+            try {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            } catch (err) {
+                console.error('Print failed:', err);
+                Swal.fire({
+                    title: 'Unable to Print',
+                    text: 'Please try again or check your browser print settings.',
+                    icon: 'error',
+                    confirmButtonColor: '#dc2626',
+                });
+            }
+        };
+
+        iframe.onerror = () => {
+            setIsPrinting(false);
+            Swal.fire({
+                title: 'Unable to Load Print View',
+                text: 'Could not load the filtered records for printing.',
+                icon: 'error',
+                confirmButtonColor: '#dc2626',
+            });
+        };
+
+        iframe.src = printUrl;
+        document.body.appendChild(iframe);
+        printIframeRef.current = iframe;
+    };;
 
     const handleArchive = (item) => {
         Swal.fire({
@@ -258,21 +329,34 @@ export default function Feedback({ feedbacks, isSuperAdmin, isFeedbackCommittee 
                                 </div>
                             </SearchFilter>
 
-                            {(searchQuery || sentimentFilter || presetFilter || departmentFilter) && (
+                            <div className="flex items-center gap-2 shrink-0">
+                                {(searchQuery || sentimentFilter || presetFilter || departmentFilter) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSearchQuery('');
+                                            setSentimentFilter('');
+                                            setPresetFilter('');
+                                            setDepartmentFilter('');
+                                        }}
+                                        className="px-3.5 py-2 rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition shrink-0"
+                                    >
+                                        <i className="fa-solid fa-filter-circle-xmark mr-1.5"></i>
+                                        Clear All Filters
+                                    </button>
+                                )}
+
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setSearchQuery('');
-                                        setSentimentFilter('');
-                                        setPresetFilter('');
-                                        setDepartmentFilter('');
-                                    }}
-                                    className="px-3.5 py-2 rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition shrink-0"
+                                    onClick={handlePrint}
+                                    disabled={!feedbacks?.data?.length || isPrinting}
+                                    title="Print all filtered feedback records"
+                                    className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-[#009639] hover:bg-[#1E6031] disabled:opacity-50 disabled:cursor-not-allowed shadow-xs transition shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
                                 >
-                                    <i className="fa-solid fa-filter-circle-xmark mr-1.5"></i>
-                                    Clear All Filters
+                                    <i className={`fa-solid ${isPrinting ? 'fa-spinner fa-spin' : 'fa-print'}`}></i>
+                                    <span>{isPrinting ? 'Preparing...' : 'Print'}</span>
                                 </button>
-                            )}
+                            </div>
                         </div>
 
                         {/* One-Click Preset Filter Pills */}
@@ -427,20 +511,40 @@ export default function Feedback({ feedbacks, isSuperAdmin, isFeedbackCommittee 
                                 <div>
                                     <h4 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4 border-b border-gray-100 pb-2">1. General Transaction Profile</h4>
                                     <div className="space-y-4">
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                            <DataField label="Department / Office" value={selectedFeedback.department_name} />
-                                            <DataField 
-                                                label="Date of Transaction" 
-                                                value={selectedFeedback.transaction_date 
-                                                    ? formatDateOnly(selectedFeedback.transaction_date) 
-                                                    : formatDateOnly(selectedFeedback.submitted_at)} 
-                                            />
-                                            <DataField label="Client Classification" value={getFieldValue(['client classification', 'client type', 'client'])} />
-                                            <DataField label="Transaction Type" value={getFieldValue(['transaction type'])} />
-                                            <DataField label="Sex" value={getFieldValue(['sex', 'gender'])} />
-                                            <DataField label="Age" value={getFieldValue(['age'])} />
-                                            <DataField label="Region of Residence" value={getFieldValue(['region of residence', 'region', 'residence'])} />
-                                        </div>
+                                        {(() => {
+                                            const clientType = getFieldValue(['client type']);
+                                            const govAgency = getFieldValue(['if government', 'specify agency', 'government agency', 'agency/office']);
+                                            const isGovernmentClient = String(clientType || '').toLowerCase().includes('government');
+
+                                            return (
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                    <DataField label="Department / Office" value={selectedFeedback.department_name} />
+                                                    <DataField 
+                                                        label="Date of Transaction" 
+                                                        value={selectedFeedback.transaction_date 
+                                                            ? formatDateOnly(selectedFeedback.transaction_date) 
+                                                            : formatDateOnly(selectedFeedback.submitted_at)} 
+                                                    />
+                                                    <DataField label="Client Type" value={clientType} />
+                                                    <DataField label="Client Classification" value={getFieldValue(['client classification'])} />
+                                                    {(isGovernmentClient || govAgency) && (
+                                                        <div className="sm:col-span-2 bg-emerald-50 border border-emerald-200 p-3 rounded-lg">
+                                                            <span className="block text-xs font-bold text-[#1E6031] uppercase tracking-wider mb-1">
+                                                                <i className="fa-solid fa-building-columns mr-1.5 text-[#009639]"></i>
+                                                                Government Agency / Office
+                                                            </span>
+                                                            <span className="block text-sm font-semibold text-gray-900 whitespace-pre-wrap">
+                                                                {govAgency || <span className="text-emerald-700/60 italic font-normal">Not specified (Optional)</span>}
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                    <DataField label="Transaction Type" value={getFieldValue(['transaction type'])} />
+                                                    <DataField label="Sex" value={getFieldValue(['sex', 'gender'])} />
+                                                    <DataField label="Age" value={getFieldValue(['age'])} />
+                                                    <DataField label="Region of Residence" value={getFieldValue(['region of residence', 'region', 'residence'])} />
+                                                </div>
+                                            );
+                                        })()}
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-gray-100">
                                             <div className="sm:col-span-2">
                                                 <DataField label="Specific Service Availed" value={getFieldValue(['service availed', 'specific service', 'service name'])} />

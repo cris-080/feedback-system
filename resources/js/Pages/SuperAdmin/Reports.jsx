@@ -5,7 +5,7 @@ import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
 
-export default function Reports({ departments = [], reports = { data: [] }, filters = {} }) {
+export default function Reports({ departments = [], reports = { data: [] }, counts = {}, filters = {} }) {
     const { flash, auth } = usePage().props;
     const rawRole = auth?.user?.role?.toLowerCase()?.trim() || '';
     const routePrefix = (rawRole === 'feedback committee' || rawRole === 'feedbackcommittee') ? 'feedback_committee' : 'superadmin';
@@ -15,12 +15,86 @@ export default function Reports({ departments = [], reports = { data: [] }, filt
     const [selectedPreset, setSelectedPreset] = useState('');
     const [archiveSearch, setArchiveSearch] = useState(filters?.search || '');
     const [deptFilter, setDeptFilter] = useState(filters?.department || 'all');
-    const [activeDropdown, setActiveDropdown] = useState(null);
+    const [presetFilter, setPresetFilter] = useState(filters?.preset || '');
+    const [typeFilter, setTypeFilter] = useState(filters?.report_type || '');
+    const [statusFilter, setStatusFilter] = useState(filters?.status || '');
+    const [sortBy, setSortBy] = useState(filters?.sort || 'newest');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [animateModal, setAnimateModal] = useState(false);
     const isInitialMount = useRef(true);
 
-    const hasActiveFilters = Boolean(deptFilter && deptFilter !== 'all');
+    const hasDropdownFilters = Boolean(
+        (deptFilter && deptFilter !== 'all') ||
+        typeFilter ||
+        statusFilter ||
+        (sortBy && sortBy !== 'newest')
+    );
+    const hasAnyFilters = Boolean(archiveSearch.trim() || presetFilter || hasDropdownFilters);
+
+    const resetDropdownFilters = () => {
+        setDeptFilter('all');
+        setTypeFilter('');
+        setStatusFilter('');
+        setSortBy('newest');
+    };
+
+    const resetAllFilters = () => {
+        setArchiveSearch('');
+        setPresetFilter('');
+        resetDropdownFilters();
+    };
+
+    const presetOptions = [
+        {
+            id: '',
+            label: 'All Reports',
+            count: counts?.all,
+            icon: 'fa-solid fa-layer-group',
+            activeClass: 'bg-[#1E6031] text-white border-[#1E6031] shadow-sm',
+        },
+        {
+            id: 'pending_review',
+            label: 'Pending Review',
+            count: counts?.pending_review,
+            icon: 'fa-solid fa-clock',
+            activeClass: 'bg-blue-600 text-white border-blue-600 shadow-sm',
+            highlight: (counts?.pending_review || 0) > 0,
+        },
+        {
+            id: 'global',
+            label: 'University-Wide',
+            count: counts?.global,
+            icon: 'fa-solid fa-globe',
+            activeClass: 'bg-purple-600 text-white border-purple-600 shadow-sm',
+        },
+        {
+            id: 'approved',
+            label: 'Approved',
+            count: counts?.approved,
+            icon: 'fa-solid fa-circle-check',
+            activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-sm',
+        },
+        {
+            id: 'returned',
+            label: 'Returned',
+            count: counts?.returned,
+            icon: 'fa-solid fa-rotate-left',
+            activeClass: 'bg-rose-600 text-white border-rose-600 shadow-sm',
+        },
+        {
+            id: 'drafts',
+            label: 'Drafts',
+            count: counts?.drafts,
+            icon: 'fa-regular fa-file-lines',
+            activeClass: 'bg-amber-600 text-white border-amber-600 shadow-sm',
+        },
+        {
+            id: 'this_month',
+            label: 'This Month',
+            icon: 'fa-regular fa-calendar-check',
+            activeClass: 'bg-teal-600 text-white border-teal-600 shadow-sm',
+        },
+    ];
 
     const openModal = () => {
         setIsModalOpen(true);
@@ -150,43 +224,40 @@ export default function Reports({ departments = [], reports = { data: [] }, filt
 
         post(route(`${routePrefix}.reports.generate`), {
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: (page) => {
+                if (page.props?.flash?.error) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'No Report Generated',
+                        text: page.props.flash.error,
+                        confirmButtonColor: '#dc2626',
+                    });
+                    return;
+                }
+
                 setData('report_name', '');
                 closeModal(); // Smoothly close the modal on success
-                
+
                 Swal.fire({
                     icon: 'success',
                     title: 'Report Generated!',
                     text: 'The report and its PDF files are now instantly available for download.',
                     timer: 3000,
-                    showConfirmButton: false
+                    showConfirmButton: false,
                 });
             },
             onError: (err) => {
+                const message = err.error || Object.values(err)[0] || 'Please check your inputs and try again.';
                 Swal.fire({
-                    icon: 'error',
-                    title: 'Generation Failed',
-                    text: err.error || 'Please check your inputs and try again.',
-                    confirmButtonColor: '#009639'
+                    icon: 'warning',
+                    title: 'No Report Generated',
+                    text: message,
+                    confirmButtonColor: '#dc2626',
                 });
-            }
+            },
         });
     };
 
-    // Close dropdown when clicking outside
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (activeDropdown && !event.target.closest('.action-dropdown-container')) {
-                setActiveDropdown(null);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [activeDropdown]);
-
-    const toggleDropdown = (id) => {
-        setActiveDropdown(activeDropdown === id ? null : id);
-    };
 
 
     // Status Badge Formatter for Overseer View
@@ -278,9 +349,13 @@ export default function Reports({ departments = [], reports = { data: [] }, filt
         const delayDebounce = setTimeout(() => {
             const trimmed = archiveSearch.trim();
             const params = {};
-            
+
             if (trimmed) params.search = trimmed;
             if (deptFilter !== 'all') params.department = deptFilter;
+            if (presetFilter) params.preset = presetFilter;
+            if (typeFilter) params.report_type = typeFilter;
+            if (statusFilter) params.status = statusFilter;
+            if (sortBy && sortBy !== 'newest') params.sort = sortBy;
 
             router.get(
                 route(`${routePrefix}.reports.index`),
@@ -294,7 +369,7 @@ export default function Reports({ departments = [], reports = { data: [] }, filt
         }, 300);
 
         return () => clearTimeout(delayDebounce);
-    }, [archiveSearch, deptFilter]);
+    }, [archiveSearch, deptFilter, presetFilter, typeFilter, statusFilter, sortBy]);
 
     const filteredArchive = reports?.data || [];
 
@@ -321,200 +396,292 @@ export default function Reports({ departments = [], reports = { data: [] }, filt
 
                 {/* ================= FULL WIDTH WORKSPACE: SAVED ARCHIVE ================= */}
 
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-                
-               {/* Saved Archive Toolbar */}
-                <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center bg-gray-50 px-6 py-4 border-b border-gray-200 gap-4">
-                    
-                    <div className="flex flex-col sm:flex-row items-center gap-3 w-full xl:w-auto flex-wrap md:flex-nowrap">
-                        
-                        <div className="flex items-center gap-2.5 mr-2">
-                            <h3 className="text-sm font-bold text-gray-800 flex items-center gap-2 whitespace-nowrap">
-                                <i className="fa-solid fa-clock-rotate-left text-[#009639]"></i> Archive
-                            </h3>
-                            <span className="bg-green-100 text-[#1E6031] px-2.5 py-0.5 rounded-full text-xs font-bold">
-                                {reports?.total ?? filteredArchive.length}
-                            </span>
+            {/* --- TOOLBAR: SEARCH, FILTERS, COMPILE CTA & QUICK VIEW PILLS --- */}
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 space-y-4">
+                    <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3">
+                        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full xl:w-auto">
+                            <SearchFilter
+                                searchValue={archiveSearch}
+                                onSearchChange={setArchiveSearch}
+                                searchPlaceholder="Search report name, office, ID, or period..."
+                                hasActiveFilters={hasDropdownFilters}
+                                onFilterReset={resetDropdownFilters}
+                                filterTitle="Filter Reports"
+                            >
+                                <div className="space-y-3">
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-600 mb-1">By Scope / Department</label>
+                                        <select
+                                            className="block w-full py-2 px-3 border border-gray-300 rounded-md text-xs focus:ring-[#009639] focus:border-[#009639] bg-white cursor-pointer"
+                                            value={deptFilter}
+                                            onChange={(e) => setDeptFilter(e.target.value)}
+                                        >
+                                            <option value="all">All Reports</option>
+                                            <option value="global">Global / University-Wide Only</option>
+                                            <optgroup label="Specific Departments">
+                                                {departments.map((d) => (
+                                                    <option key={d.department_id} value={d.department_id}>{d.department_name}</option>
+                                                ))}
+                                            </optgroup>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-600 mb-1">By Template Type</label>
+                                        <select
+                                            className="block w-full py-2 px-3 border border-gray-300 rounded-md text-xs focus:ring-[#009639] focus:border-[#009639] bg-white cursor-pointer"
+                                            value={typeFilter}
+                                            onChange={(e) => setTypeFilter(e.target.value)}
+                                        >
+                                            <option value="">All Templates</option>
+                                            <option value="cc">With Citizen&apos;s Charter (CC)</option>
+                                            <option value="non-cc">Non-CC</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-600 mb-1">By Pipeline Status</label>
+                                        <select
+                                            className="block w-full py-2 px-3 border border-gray-300 rounded-md text-xs focus:ring-[#009639] focus:border-[#009639] bg-white cursor-pointer"
+                                            value={statusFilter}
+                                            onChange={(e) => setStatusFilter(e.target.value)}
+                                        >
+                                            <option value="">All Statuses</option>
+                                            <option value="Submitted">Submitted (Pending Review)</option>
+                                            <option value="Approved">Approved</option>
+                                            <option value="Returned">Returned</option>
+                                            <option value="Draft">Draft</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-semibold text-gray-600 mb-1">Sort Order</label>
+                                        <select
+                                            className="block w-full py-2 px-3 border border-gray-300 rounded-md text-xs focus:ring-[#009639] focus:border-[#009639] bg-white cursor-pointer"
+                                            value={sortBy}
+                                            onChange={(e) => setSortBy(e.target.value)}
+                                        >
+                                            <option value="newest">Newest Compiled First</option>
+                                            <option value="oldest">Oldest Compiled First</option>
+                                            <option value="period_desc">Latest Coverage Period</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </SearchFilter>
+
+                            {hasAnyFilters && (
+                                <button
+                                    type="button"
+                                    onClick={resetAllFilters}
+                                    className="px-3.5 py-2 rounded-lg text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 transition shrink-0"
+                                >
+                                    <i className="fa-solid fa-filter-circle-xmark mr-1.5"></i>
+                                    Clear Filters
+                                </button>
+                            )}
                         </div>
 
-                        {/* Combined Search & Filter Component */}
-                        <SearchFilter 
-                            searchValue={archiveSearch}
-                            onSearchChange={setArchiveSearch}
-                            searchPlaceholder="Search report name or period..."
-                            hasActiveFilters={hasActiveFilters}
-                            onFilterReset={() => setDeptFilter('all')}
-                            filterTitle="Filter Reports"
+                        <button
+                            type="button"
+                            onClick={openModal}
+                            className="bg-[#009639] hover:bg-[#1E6031] text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition shadow-sm w-full xl:w-auto flex items-center justify-center gap-2 shrink-0"
                         >
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-600 mb-1">By Scope / Department</label>
-                                <select 
-                                    className="block w-full py-2 px-3 border border-gray-300 rounded-md text-xs focus:ring-[#009639] focus:border-[#009639] bg-white" 
-                                    value={deptFilter} 
-                                    onChange={(e) => setDeptFilter(e.target.value)}
-                                >
-                                    <option value="all">All Reports</option>
-                                    <option value="global">Global / University-Wide Only</option>
-                                    <optgroup label="Specific Departments">
-                                        {departments.map((d) => (
-                                            <option key={d.department_id} value={d.department_id}>{d.department_name}</option>
-                                        ))}
-                                    </optgroup>
-                                </select>
-                            </div>
-                        </SearchFilter>
+                            <i className="fa-solid fa-file-circle-plus"></i> Compile New Report
+                        </button>
                     </div>
 
-                    <button
-                        onClick={openModal}
-                        className="bg-[#009639] hover:bg-[#1E6031] text-white px-5 py-2 rounded-md text-sm font-semibold transition shadow-sm w-full xl:w-auto flex items-center justify-center gap-2"
-                    >
-                        <i className="fa-solid fa-file-circle-plus"></i> Compile New Report
-                    </button>
+                    {/* One-Click Preset Filter Pills */}
+                    <div className="flex items-center gap-2 overflow-x-auto pt-3 border-t border-gray-100 pb-1">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mr-1 shrink-0">
+                            Quick View:
+                        </span>
+                        {presetOptions.map((preset) => {
+                            const isActive = presetFilter === preset.id;
+                            return (
+                                <button
+                                    key={preset.id || 'all'}
+                                    type="button"
+                                    onClick={() => setPresetFilter(preset.id)}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all shrink-0 ${
+                                        isActive
+                                            ? preset.activeClass
+                                            : preset.highlight
+                                                ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                                                : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 hover:text-gray-900'
+                                    }`}
+                                >
+                                    <i className={preset.icon}></i>
+                                    <span>{preset.label}</span>
+                                    {typeof preset.count === 'number' && (
+                                        <span className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                                            isActive
+                                                ? 'bg-white/20 text-white'
+                                                : preset.highlight
+                                                    ? 'bg-blue-600 text-white'
+                                                    : 'bg-gray-200/80 text-gray-700'
+                                        }`}>
+                                            {preset.count}
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
 
-                        {/* Saved Archive Table */}
-                        <div className="overflow-x-auto">
-                            <table className="min-w-full text-left text-sm divide-y divide-gray-200">
-                                <thead className="bg-gray-100 text-gray-600">
+                {/* ================= REPORTS REPOSITORY TABLE ================= */}
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full text-left text-sm divide-y divide-gray-200">
+                            <thead className="bg-[#009639] text-white">
+                                <tr>
+                                    <th className="px-5 py-3.5 font-bold uppercase text-[11px] tracking-wider">Report Name</th>
+                                    <th className="px-5 py-3.5 font-bold uppercase text-[11px] tracking-wider">Department & Period</th>
+                                    <th className="px-4 py-3.5 font-bold uppercase text-[11px] tracking-wider text-center">Template</th>
+                                    <th className="px-4 py-3.5 font-bold uppercase text-[11px] tracking-wider text-center">Status</th>
+                                    <th className="px-5 py-3.5 font-bold uppercase text-[11px] tracking-wider text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 bg-white">
+                                {filteredArchive.length === 0 ? (
                                     <tr>
-                                        <th className="px-5 py-3 font-bold uppercase text-[11px] tracking-wider">Report Name</th>
-                                        <th className="px-5 py-3 font-bold uppercase text-[11px] tracking-wider">Department & Period</th>
-                                        <th className="px-4 py-3 font-bold uppercase text-[11px] tracking-wider text-center">Template</th>
-                                        <th className="px-4 py-3 font-bold uppercase text-[11px] tracking-wider text-center">Pipeline Status</th>
-                                        <th className="px-5 py-3 font-bold uppercase text-[11px] tracking-wider text-right">Actions</th>
+                                        <td colSpan={5} className="px-6 py-16 text-center text-gray-400">
+                                            <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400 text-lg">
+                                                <i className="fa-solid fa-folder-open"></i>
+                                            </div>
+                                            <p className="font-semibold text-gray-700 text-sm">
+                                                {hasAnyFilters ? 'No reports match your active filters' : 'No Saved Reports Found'}
+                                            </p>
+                                            <p className="text-xs text-gray-400 mt-1">
+                                                {hasAnyFilters
+                                                    ? 'Try switching Quick View tabs or clearing your filters.'
+                                                    : 'Click "Compile New Report" above to generate a departmental or university-wide report.'}
+                                            </p>
+                                            {hasAnyFilters && (
+                                                <button
+                                                    type="button"
+                                                    onClick={resetAllFilters}
+                                                    className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold rounded-lg transition"
+                                                >
+                                                    <i className="fa-solid fa-arrow-rotate-left text-[10px]"></i>
+                                                    Reset Filters
+                                                </button>
+                                            )}
+                                        </td>
                                     </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 bg-white">
-                                    {filteredArchive.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={5} className="px-6 py-16 text-center text-gray-400">
-                                                <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400 text-lg">
-                                                    <i className="fa-solid fa-folder-open"></i>
-                                                </div>
-                                                <p className="font-semibold text-gray-600 text-sm">No Saved Reports Found</p>
-                                                <p className="text-xs text-gray-400 mt-1">
-                                                    Use the Compile New Report panel on the left to generate a report.
-                                                </p>
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        filteredArchive.map((rep) => {
-                                            const deptName = rep.report_data?.metadata?.department ?? rep.department?.department_name ?? 'All Departments';
-                                            const periodText = rep.report_data?.metadata?.period ?? `${rep.start_date} to ${rep.end_date}`;
-                                            const customTitle = rep.report_data?.metadata?.report_name || `${deptName} — ${periodText}`;
-                                            const respondentsCount = rep.report_data?.metadata?.total_respondents ?? 0;
+                                ) : (
+                                    filteredArchive.map((rep) => {
+                                        const deptName = rep.report_data?.metadata?.department ?? rep.department?.department_name ?? 'All Departments';
+                                        const periodText = rep.report_data?.metadata?.period ?? `${rep.start_date} to ${rep.end_date}`;
+                                        const customTitle = rep.report_data?.metadata?.report_name || `${deptName} — ${periodText}`;
+                                        const respondentsCount = rep.report_data?.metadata?.total_respondents ?? 0;
+                                        const returnRemarks = rep.report_data?.metadata?.return_remarks;
+                                        const isPendingReview = Boolean(rep.department_id && rep.status === 'Submitted');
 
-                                            return (
-                                                <tr key={rep.id} className="hover:bg-gray-50/80 transition">
-                                                    {/* Report Name & Meta */}
-                                                    <td className="px-5 py-4">
-                                                        <div className="font-bold text-gray-900 text-sm line-clamp-1">
-                                                            {customTitle}
-                                                        </div>
-                                                        <div className="text-[11px] text-gray-400 mt-0.5 flex items-center gap-2">
-                                                            <span>#{rep.id}</span>
-                                                            <span>•</span>
-                                                            <span><i className="fa-solid fa-users mr-1"></i>{respondentsCount} raters</span>
-                                                            <span>•</span>
-                                                            <span>{new Date(rep.created_at).toLocaleDateString()}</span>
-                                                        </div>
-                                                    </td>
+                                        return (
+                                            <tr key={rep.id} className={`transition ${isPendingReview ? 'bg-blue-50/30 hover:bg-blue-50/60' : 'hover:bg-gray-50/80'}`}>
+                                                {/* Report Name & Meta */}
+                                                <td className="px-5 py-4">
+                                                    <div className="font-bold text-gray-900 text-sm line-clamp-1" title={customTitle}>
+                                                        {customTitle}
+                                                    </div>
+                                                    <div className="text-[11px] text-gray-400 mt-0.5 flex flex-wrap items-center gap-2">
+                                                        <span>#{rep.id}</span>
+                                                        <span>•</span>
+                                                        <span><i className="fa-solid fa-users mr-1"></i>{respondentsCount} raters</span>
+                                                        <span>•</span>
+                                                        <span>{new Date(rep.created_at).toLocaleDateString()}</span>
+                                                    </div>
+                                                    {rep.status === 'Returned' && returnRemarks && (
+                                                        <p className="text-[11px] text-rose-600 mt-1 line-clamp-1" title={returnRemarks}>
+                                                            <i className="fa-solid fa-comment-dots mr-1"></i>
+                                                            Return note: {returnRemarks}
+                                                        </p>
+                                                    )}
+                                                </td>
 
-                                                    {/* Department & Period */}
-                                                    <td className="px-5 py-4">
-                                                        <div className="text-xs font-semibold text-gray-800 line-clamp-1">
-                                                            {deptName}
-                                                        </div>
-                                                        <div className="text-[11px] text-gray-500 mt-0.5">
-                                                            {periodText}
-                                                        </div>
-                                                    </td>
+                                                {/* Department & Period */}
+                                                <td className="px-5 py-4">
+                                                    <div className="text-xs font-semibold text-gray-800 line-clamp-1">
+                                                        {deptName}
+                                                    </div>
+                                                    <div className="text-[11px] text-gray-500 mt-0.5">
+                                                        <i className="fa-regular fa-calendar mr-1 text-gray-400"></i>
+                                                        {periodText}
+                                                    </div>
+                                                </td>
 
-                                                    {/* Template Badge */}
-                                                    <td className="px-4 py-4 text-center whitespace-nowrap">
-                                                        <span
-                                                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
-                                                                rep.report_type === 'cc'
-                                                                    ? 'bg-green-100 text-green-800'
-                                                                    : 'bg-gray-100 text-gray-700'
-                                                            }`}
+                                                {/* Template Badge */}
+                                                <td className="px-4 py-4 text-center whitespace-nowrap">
+                                                    <span
+                                                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
+                                                            rep.report_type === 'cc'
+                                                                ? 'bg-green-100 text-green-800'
+                                                                : 'bg-gray-100 text-gray-700'
+                                                        }`}
+                                                    >
+                                                        {rep.report_type === 'cc' ? 'With CC' : 'Non-CC'}
+                                                    </span>
+                                                </td>
+
+                                                {/* Pipeline Status */}
+                                                <td className="px-4 py-4 text-center whitespace-nowrap">
+                                                    {getStatusBadge(rep.status, rep.department_id)}
+                                                </td>
+
+                                                {/* Direct 1-Click Actions */}
+                                                <td className="px-5 py-4 text-right whitespace-nowrap">
+                                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                                        <a
+                                                            href={route(`${routePrefix}.reports.pdf`, rep.id)}
+                                                            title="Download PDF"
+                                                            className="w-8 h-8 rounded-lg bg-red-50 text-red-600 hover:bg-red-600 hover:text-white inline-flex items-center justify-center transition border border-red-100"
                                                         >
-                                                            {rep.report_type === 'cc' ? 'With CC' : 'Non-CC'}
-                                                        </span>
-                                                    </td>
+                                                            <i className="fa-solid fa-file-pdf text-xs"></i>
+                                                        </a>
 
-                                                    {/* Pipeline Status */}
-                                                    <td className="px-4 py-4 text-center whitespace-nowrap">
-                                                        {getStatusBadge(rep.status, rep.department_id)}
-                                                    </td>
-
-                                                    {/* Action Dropdown (Overseer strictly Views/Deletes) */}
-                                                    <td className="px-5 py-4 text-right whitespace-nowrap relative action-dropdown-container">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => toggleDropdown(rep.id)}
-                                                            className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-md transition"
-                                                        >
-                                                            <i className="fa-solid fa-ellipsis-vertical text-sm px-2"></i>
-                                                        </button>
-                                                        
-                                                        {activeDropdown === rep.id && (
-                                                            <div className="absolute right-6 top-10 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-50 py-1 flex flex-col">
-                                                                <a
-                                                                   href={route(`${routePrefix}.reports.pdf`, rep.id)}
-                                                                    className="px-4 py-2 text-left text-xs font-semibold text-gray-700 hover:bg-gray-50 flex items-center gap-2"
-                                                                >
-                                                                    <i className="fa-solid fa-file-pdf text-red-500 w-4"></i> Download as PDF
-                                                                </a>
-                                                                {rep.department_id && rep.status === 'Submitted' && (
-                                                                    <>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => {
-                                                                                setActiveDropdown(null);
-                                                                                handleApprove(rep, customTitle);
-                                                                            }}
-                                                                            className="px-4 py-2 text-left text-xs font-semibold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 border-t border-gray-100 mt-1"
-                                                                        >
-                                                                            <i className="fa-solid fa-check text-emerald-600 w-4"></i> Approve Report
-                                                                        </button>
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => {
-                                                                                setActiveDropdown(null);
-                                                                                handleReturn(rep, customTitle);
-                                                                            }}
-                                                                            className="px-4 py-2 text-left text-xs font-semibold text-amber-700 hover:bg-amber-50 flex items-center gap-2 border-t border-gray-100 mt-1"
-                                                                        >
-                                                                            <i className="fa-solid fa-rotate-left text-amber-600 w-4"></i> Return to Sender
-                                                                        </button>
-                                                                    </>
-                                                                )}
+                                                        {isPendingReview && (
+                                                            <>
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() => {
-                                                                        setActiveDropdown(null);
-                                                                        handleSoftDelete(rep);
-                                                                    }}
-                                                                    className="px-4 py-2 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2 border-t border-gray-100 mt-1"
+                                                                    onClick={() => handleApprove(rep, customTitle)}
+                                                                    title="Approve Report"
+                                                                    className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white inline-flex items-center justify-center transition border border-emerald-200"
                                                                 >
-                                                                    <i className="fa-solid fa-box-archive w-4"></i> Archive    
+                                                                    <i className="fa-solid fa-check text-xs"></i>
                                                                 </button>
-                                                            </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleReturn(rep, customTitle)}
+                                                                    title="Return to Sender"
+                                                                    className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-500 hover:text-white inline-flex items-center justify-center transition border border-amber-200"
+                                                                >
+                                                                    <i className="fa-solid fa-rotate-left text-xs"></i>
+                                                                </button>
+                                                            </>
                                                         )}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
 
-                        {/* Component-Based Pagination */}
-                        <Pagination dataObject={reports} />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleSoftDelete(rep)}
+                                                            title="Archive Report"
+                                                            className="w-8 h-8 rounded-lg bg-gray-100 text-gray-500 hover:bg-rose-600 hover:text-white inline-flex items-center justify-center transition border border-gray-200"
+                                                        >
+                                                            <i className="fa-solid fa-box-archive text-xs"></i>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
+                                )}
+                            </tbody>
+                        </table>
                     </div>
+
+                    {/* Component-Based Pagination */}
+                    <Pagination dataObject={reports} />
+                </div>
                 </div>
 
             {/* --- MODAL: COMPILE NEW REPORT --- */}
@@ -587,12 +754,27 @@ export default function Reports({ departments = [], reports = { data: [] }, filt
                                 <label className="block text-xs font-bold uppercase tracking-wider text-gray-600">
                                     3. Evaluation Period *
                                 </label>
+{/* Auto-Detected Template Indicator */}
+                                {data.department_id && (
+                                    <div className="flex items-center justify-between text-xs bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                                        <span className="text-gray-500 font-medium">Selected Template:</span>
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                            data.report_type === 'cc' ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-700'
+                                        }`}>
+                                            {data.report_type === 'cc' ? "With Citizen's Charter (CC)" : 'Non-CC'}
+                                        </span>
+                                    </div>
+                                )}
 
                                 {/* Quick 1-Click Period Pills */}
                                 <div className="flex flex-wrap gap-1.5">
                                     {[
                                         { id: 'THIS_MONTH', label: 'This Month' },
                                         { id: 'LAST_MONTH', label: 'Last Month' },
+                                        { id: 'Q1', label: 'Q1' },
+                                        { id: 'Q2', label: 'Q2' },
+                                        { id: 'Q3', label: 'Q3' },
+                                        { id: 'Q4', label: 'Q4' },
                                         { id: 'FULL', label: 'Full Year' },
                                     ].map((pill) => (
                                         <button

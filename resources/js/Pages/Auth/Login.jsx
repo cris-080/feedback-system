@@ -72,7 +72,7 @@ export default function Login({ status, canResetPassword }) {
 
     return (
         <div className="min-h-screen w-screen flex flex-col lg:flex-row font-sans overflow-x-hidden bg-white">
-            <Head title=" Log In" />
+            <Head title="Log In - SieL Feedback" />
 
             {/* Left Panel: Full-height Institutional Brand & Showcase */}
             <div className="w-full lg:w-1/2 min-h-[360px] lg:min-h-screen bg-gradient-to-br from-[#1E6031] via-[#1b552c] to-[#0f381c] p-8 sm:p-12 lg:p-16 text-white flex flex-col justify-between relative overflow-hidden">
@@ -88,23 +88,33 @@ export default function Login({ status, canResetPassword }) {
                         className="h-14 w-14 object-contain drop-shadow-md"
                     />
                     <div>
-                     
-                        <h1 className="text-2xl font-black tracking-tight leading-none text-white">
-                            CLSU <span className="text-[#FFD700]">FMS</span>
-                        </h1>
-                        <p className="text-[11px] text-white/70 uppercase tracking-widest font-medium">
-                            Feedback Management System
+                        <p className="text-[10px] text-white/70 uppercase tracking-widest font-semibold">
+                            Republic of the Philippines
+                        </p>
+                        <p className="text-sm sm:text-base font-bold tracking-wide leading-tight text-white">
+                            Central Luzon State University
+                        </p>
+                        <p className="text-[11px] text-emerald-200/80 font-medium">
+                            Science City of Muñoz, Nueva Ecija
                         </p>
                     </div>
                 </div>
 
                 {/* Hero Editorial Copy */}
                 <div className="relative z-10 my-auto py-10 max-w-xl">
-                   
-                    <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black leading-tight text-white tracking-tight">
-                        Central Luzon State University <span className="text-[#FFD700]">Feedback Management System</span>
+                    <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-[#FFD700]/30 backdrop-blur-sm mb-5">
+                        <i className="fa-solid fa-comments text-[#FFD700] text-xs"></i>
+                        <span className="text-[11px] font-bold uppercase tracking-widest text-[#FFD700]">
+                            Official Client Satisfaction Portal
+                        </span>
+                    </div>
+                    <h1 className="text-5xl sm:text-6xl lg:text-7xl font-black leading-none tracking-tight text-white drop-shadow-sm">
+                        SieL <span className="text-[#FFD700]">Feedback</span>
+                    </h1>
+                    <h2 className="mt-4 text-base sm:text-lg lg:text-xl font-bold leading-snug text-emerald-100">
+                        Central Luzon State University Feedback Management System
                     </h2>
-                    <p className="mt-4 text-sm sm:text-base text-emerald-100/80 leading-relaxed font-normal">
+                    <p className="mt-4 text-sm sm:text-base text-emerald-100/75 leading-relaxed font-normal">
                         Centralized platform for real-time service tracking, Citizen's Charter compliance evaluation, and automated feedback intelligence across university units.
                     </p>
                 </div>
@@ -112,7 +122,7 @@ export default function Login({ status, canResetPassword }) {
                 {/* Left Panel Footer */}
                 <div className="relative z-10 pt-6 border-t border-white/10 text-xs text-white/60 flex items-center justify-between">
                     <span>Central Luzon State University</span>
-                    <span className="font-mono text-white/50">FMS System v1.0</span>
+                    <span className="font-mono text-white/60">SieL Feedback v1.0</span>
                 </div>
             </div>
 
@@ -120,9 +130,13 @@ export default function Login({ status, canResetPassword }) {
             <div className="w-full lg:w-1/2 min-h-[calc(100vh-360px)] lg:min-h-screen flex items-center justify-center p-8 sm:p-12 lg:p-20 bg-gray-50/50">
                 <div className="w-full max-w-md space-y-8">
                     <div>
+                        <span className="inline-flex items-center gap-1.5 text-xs font-black tracking-wide text-[#1E6031] uppercase mb-1.5">
+                            <i className="fa-solid fa-shield-halved text-[#009639]"></i>
+                            SieL Feedback Admin Portal
+                        </span>
                         <h3 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Log in to your account</h3>
                         <p className="text-sm text-gray-500 mt-2">
-                            Enter your official credentials to access your administrative workspace.
+                            Enter your official credentials to access your SieL Feedback workspace.
                         </p>
                     </div>
 

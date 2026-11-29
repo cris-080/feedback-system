@@ -24,8 +24,12 @@ class AuthenticatedSessionController extends Controller
         if (Auth::check()) {
             $role = strtolower(trim(Auth::user()->role ?? ''));
 
-            if ($role === 'superadmin' || $role === 'feedback committee' || $role === 'feedbackcommittee') {
+            if ($role === 'superadmin') {
                 return redirect()->route('superadmin.dashboard');
+            }
+
+            if (in_array($role, ['feedback committee', 'feedbackcommittee'])) {
+                return redirect()->route('feedback_committee.dashboard');
             }
 
             return redirect()->route('focalperson.dashboard');
@@ -67,13 +71,20 @@ class AuthenticatedSessionController extends Controller
 
         $role = strtolower(trim($request->user()->role ?? ''));
 
-        // Route SuperAdmins and Feedback Committee to the unified RBAC command center.
+        // Route each role to its own URL prefix
         $fallbackUrl = match ($role) {
-            'superadmin', 'feedback committee', 'feedbackcommittee' => route('superadmin.dashboard'),
-            default => route('focalperson.dashboard'), // Focal Person Default
+            'superadmin' => route('superadmin.dashboard'),
+            'feedback committee', 'feedbackcommittee' => route('feedback_committee.dashboard'),
+            default => route('focalperson.dashboard'),
         };
 
-       $targetUrl = session()->pull('url.intended', $fallbackUrl);
+        $intendedUrl = session()->pull('url.intended');
+        $allowedPrefix = '/' . explode('/', trim((string) parse_url($fallbackUrl, PHP_URL_PATH), '/'))[0];
+        $intendedPath = (string) parse_url((string) $intendedUrl, PHP_URL_PATH);
+
+        $targetUrl = ($intendedUrl && ($intendedPath === $allowedPrefix || str_starts_with($intendedPath, $allowedPrefix . '/')))
+            ? $intendedUrl
+            : $fallbackUrl;
 
         // Send a hidden flash message to trigger the login popup
         $request->session()->flash('login_success', true);

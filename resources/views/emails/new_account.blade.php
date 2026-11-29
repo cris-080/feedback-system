@@ -1,5 +1,5 @@
 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ddd; border-radius: 10px;">
-    <h2 style="color: #009639;">Welcome to CLSU FMS!</h2>
+    <h2 style="color: #009639;">Welcome to SieL Feedback!</h2>
     <p>Hello <strong>{{ $user->firstname }}</strong>,</p>
     <p>An administrator has created an account for you with the role of <strong>{{ $user->role }}</strong>.</p>
     <p>Here are your login credentials:</p>

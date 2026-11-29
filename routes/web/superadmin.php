@@ -29,6 +29,7 @@ Route::prefix('superadmin')->name('superadmin.')->group(function () {
 
     // Feedbacks & SuperAdmin Harassment Notification Clearing
     Route::get('/feedbacks', [FeedbackController::class, 'index'])->name('feedbacks.index');
+    Route::get('/feedbacks/print', [FeedbackController::class, 'print'])->name('feedbacks.print');
     Route::delete('/feedbacks/{id}', [FeedbackController::class, 'archive'])->name('feedbacks.archive');
     Route::delete('/notifications/{id}', [FeedbackController::class, 'clearNotification'])->name('notifications.clear');
     

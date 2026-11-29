@@ -874,24 +874,50 @@ export default function Dashboard({ metrics, recentAccounts, recentForms, isSupe
                                         )}
                                     </div>
 
-                                    {/* Sex Breakdown Donut */}
+                                   {/* Sex Breakdown Donut */}
                                     <div className="mb-6">
                                         <span className="text-xs font-bold uppercase tracking-wider text-gray-500 block mb-3">Sex Breakdown</span>
                                         {sexData.length === 0 ? (
                                             <p className="text-xs text-gray-400 italic py-2">No data recorded</p>
                                         ) : (
                                             (() => {
-                                                const sexColorMap = { male: '#ef4444', female: '#ec4899' };
-                                                const sexColorClasses = { male: 'bg-red-500', female: 'bg-pink-500' };
-                                                const totalSex = sexData.reduce((acc, curr) => acc + (Number(curr.value) || 0), 0) || 1;
+                                                const sexColorMap = {
+                                                    male: '#ef4444',
+                                                    female: '#ec4899',
+                                                    'prefer not to say': '#9ca3af',
+                                                };
+                                                const sexColorClasses = {
+                                                    male: 'bg-red-500',
+                                                    female: 'bg-pink-500',
+                                                    'prefer not to say': 'bg-gray-400',
+                                                };
+
+                                                const sexOrder = ['Male', 'Female', 'Prefer not to say'];
+                                                const sexValueMap = new Map(
+                                                    sexData.map((item) => [String(item.name).trim().toLowerCase(), Number(item.value) || 0])
+                                                );
+                                                const normalizedSexData = sexOrder.map((label) => ({
+                                                    name: label,
+                                                    value: sexValueMap.get(label.toLowerCase()) || 0,
+                                                }));
+
+                                                sexData.forEach((item) => {
+                                                    const key = String(item.name).trim().toLowerCase();
+                                                    if (!sexOrder.some((label) => label.toLowerCase() === key)) {
+                                                        normalizedSexData.push({ name: item.name, value: Number(item.value) || 0 });
+                                                    }
+                                                });
+
+                                                const pieSexData = normalizedSexData.filter((item) => item.value > 0);
+                                                const totalSex = normalizedSexData.reduce((acc, curr) => acc + curr.value, 0) || 1;
 
                                                 return (
                                                     <div className="flex items-center space-x-4">
                                                         <div className="w-20 h-20 relative flex-shrink-0">
                                                             <ResponsiveContainer width="100%" height="100%">
                                                                 <PieChart>
-                                                                    <Pie data={sexData} cx="50%" cy="50%" innerRadius={24} outerRadius={35} paddingAngle={3} dataKey="value" stroke="none">
-                                                                        {sexData.map((entry, index) => <Cell key={`sex-cell-${index}`} fill={sexColorMap[String(entry.name).toLowerCase()] || '#6b7280'} />)}
+                                                                    <Pie data={pieSexData} cx="50%" cy="50%" innerRadius={24} outerRadius={35} paddingAngle={3} dataKey="value" stroke="none">
+                                                                        {pieSexData.map((entry, index) => <Cell key={`sex-cell-${index}`} fill={sexColorMap[String(entry.name).toLowerCase()] || '#9ca3af'} />)}
                                                                     </Pie>
                                                                     <RechartsTooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 2px 4px -1px rgb(0 0 0 / 0.1)' }} />
                                                                 </PieChart>
@@ -902,12 +928,12 @@ export default function Dashboard({ metrics, recentAccounts, recentForms, isSupe
                                                         </div>
 
                                                         <div className="flex-1 space-y-1">
-                                                            {sexData.map((item, index) => {
-                                                                const percent = Math.round(((Number(item.value) || 0) / totalSex) * 100);
+                                                            {normalizedSexData.map((item, index) => {
+                                                                const percent = Math.round((item.value / totalSex) * 100);
                                                                 return (
                                                                     <div key={index} className="flex items-center justify-between text-xs">
                                                                         <div className="flex items-center space-x-2">
-                                                                            <span className={`w-2.5 h-2.5 rounded-full ${sexColorClasses[String(item.name).toLowerCase()] || 'bg-gray-500'} inline-block`}></span>
+                                                                            <span className={`w-2.5 h-2.5 rounded-full ${sexColorClasses[String(item.name).toLowerCase()] || 'bg-gray-400'} inline-block`}></span>
                                                                             <span className="text-gray-700 font-medium">{item.name}</span>
                                                                         </div>
                                                                         <span className="text-gray-500 font-semibold">{item.value} ({percent}%)</span>
@@ -920,6 +946,7 @@ export default function Dashboard({ metrics, recentAccounts, recentForms, isSupe
                                             })()
                                         )}
                                     </div>
+                            
 
                                     {/* --- NEW: Institutional Recommendation Donut --- */}
                                     <div>

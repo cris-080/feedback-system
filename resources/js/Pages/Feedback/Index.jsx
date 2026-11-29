@@ -78,6 +78,14 @@ export default function FeedbackIndex({ form, departmentName, serviceProviders =
             return false;
         }
 
+        const stepOneFields = steps[1] || [];
+        const clientTypeField = stepOneFields.find(
+            f => f.field_label.trim().toLowerCase().startsWith('client type')
+        );
+        const showGovDetails = Boolean(
+            clientTypeField && String(data.answers[clientTypeField.field_id] || '').toLowerCase().includes('government')
+        );
+
         const stepFourFields = steps[4] || [];
         const harassmentField = stepFourFields.find(
             f => f.field_label.toLowerCase().includes('harassment') && !f.field_label.toLowerCase().includes('detail')
@@ -94,9 +102,16 @@ export default function FeedbackIndex({ form, departmentName, serviceProviders =
                 const normalizedLabel = field.field_label.trim().replace(/:$/, '');
                 if (normalizedLabel === 'Name of Office/Department') continue;
 
+                const lowerLabel = field.field_label.toLowerCase();
+                const isGovDetails =
+                    parseInt(stepKey) === 1 &&
+                    (lowerLabel.includes('if government') || lowerLabel.includes('government agency'));
+
+                if (isGovDetails && !showGovDetails) continue;
+
                 const isHarassmentDetails =
                     parseInt(stepKey) === 4 &&
-                    (field.field_label.toLowerCase().includes('if yes') || field.field_label.toLowerCase().includes('detail'));
+                    (lowerLabel.includes('if yes') || lowerLabel.includes('detail'));
 
                 if (isHarassmentDetails && !showHarassmentDetails) continue;
 
@@ -155,6 +170,21 @@ export default function FeedbackIndex({ form, departmentName, serviceProviders =
                         }
                     }
                 });
+            }
+        }
+
+        if (steps[1]) {
+            const clientTypeField = steps[1].find(f => f.field_label.trim().toLowerCase().startsWith('client type'));
+            if (clientTypeField && fieldId === clientTypeField.field_id) {
+                if (!String(value || '').toLowerCase().includes('government')) {
+                    const govDetailsField = steps[1].find(f => {
+                        const lbl = f.field_label.toLowerCase();
+                        return lbl.includes('if government') || lbl.includes('government agency');
+                    });
+                    if (govDetailsField) {
+                        newAnswers[govDetailsField.field_id] = '';
+                    }
+                }
             }
         }
 
@@ -285,7 +315,7 @@ export default function FeedbackIndex({ form, departmentName, serviceProviders =
                     <div className="flex items-center space-x-3">
                         <img src="/images/clsu-logo-white.png" alt="CLSU Logo" className="h-10 w-10 object-contain drop-shadow" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                         <div>
-                            <span className="text-lg sm:text-xl font-black tracking-wide text-white">CLSU <span className="text-[#FFD700]">FMS</span></span>
+                            <span className="text-lg sm:text-xl font-black tracking-wide text-white">SieL <span className="text-[#FFD700]">Feedback</span></span>
                             <span className="hidden sm:inline-block text-white/50 mx-2.5 text-sm">|</span>
                             <span className="text-sm sm:text-base text-white/90 font-medium">{form.title || 'Client Satisfaction Measurement'}</span>
                         </div>

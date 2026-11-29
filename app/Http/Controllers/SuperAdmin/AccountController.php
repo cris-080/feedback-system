@@ -86,7 +86,7 @@ class AccountController extends Controller
                     'loginUrl' => $loginUrl
                 ],
                 function ($message) use ($user) {
-                    $message->to($user->email)->subject('Your CLSU FMS Account Credentials');
+                   $message->to($user->email)->subject('Your SieL Feedback Account Credentials');
                 }
             );
         } catch (\Exception $e) {

@@ -79,7 +79,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
             confirmButtonText: '<i class="fa-solid fa-undo"></i> Yes, Restore!'
         }).then((result) => {
             if (result.isConfirmed) {
-                router.put(route('superadmin.forms.restore', formId), {}, { preserveScroll: true });
+                router.put(route(`${routePrefix}.forms.restore`, formId), {}, { preserveScroll: true });
             }
         });
     };
@@ -95,7 +95,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
             confirmButtonText: '<i class="fa-solid fa-trash"></i> Yes, Delete!'
        }).then((result) => {
             if (result.isConfirmed) {
-                router.delete(route('superadmin.forms.force-delete', formId), { preserveScroll: true });
+                router.delete(route(`${routePrefix}.forms.force-delete`, formId), { preserveScroll: true });
             }
         });
     };
@@ -112,7 +112,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
             confirmButtonText: '<i class="fa-solid fa-undo"></i> Yes, Restore!'
         }).then((result) => {
             if (result.isConfirmed) {
-                router.put(route('superadmin.departments.restore', deptId), {}, { preserveScroll: true });
+                router.put(route(`${routePrefix}.departments.restore`, deptId), {}, { preserveScroll: true });
             }
         });
     };
@@ -128,7 +128,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
             confirmButtonText: '<i class="fa-solid fa-skull"></i> Force Delete'
        }).then((result) => {
             if (result.isConfirmed) {
-                router.delete(route('superadmin.departments.force-delete', deptId), { preserveScroll: true });
+                router.delete(route(`${routePrefix}.departments.force-delete`, deptId), { preserveScroll: true });
             }
         });
     };
@@ -149,7 +149,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
             confirmButtonText: '<i class="fa-solid fa-undo"></i> Yes, Restore!'
         }).then((result) => {
             if (result.isConfirmed) {
-                router.put(route('superadmin.users.restore', userId), {}, { preserveScroll: true });
+                router.put(route(`${routePrefix}.users.restore`, userId), {}, { preserveScroll: true });
             }
         });
     };
@@ -165,7 +165,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
             confirmButtonText: '<i class="fa-solid fa-skull"></i> Force Delete'
        }).then((result) => {
             if (result.isConfirmed) {
-                router.delete(route('superadmin.users.force-delete', userId), { preserveScroll: true });
+                router.delete(route(`${routePrefix}.users.force-delete`, userId), { preserveScroll: true });
             }
         });
     };
@@ -182,7 +182,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
             confirmButtonText: '<i class="fa-solid fa-undo"></i> Yes, Restore!'
         }).then((result) => {
             if (result.isConfirmed) {
-                router.put(route('superadmin.reports.restore', reportId), {}, { preserveScroll: true });
+                router.put(route(`${routePrefix}.reports.restore`, reportId), {}, { preserveScroll: true });
             }
         });
     };
@@ -198,7 +198,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
             confirmButtonText: '<i class="fa-solid fa-skull"></i> Force Delete'
        }).then((result) => {
             if (result.isConfirmed) {
-                router.delete(route('superadmin.reports.force-delete', reportId), { preserveScroll: true });
+                router.delete(route(`${routePrefix}.reports.force-delete`, reportId), { preserveScroll: true });
             }
         });
     };
@@ -212,14 +212,14 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
             confirmButtonColor: '#10b981',
             cancelButtonColor: '#6b7280',
             confirmButtonText: '<i class="fa-solid fa-undo"></i> Yes, Restore!',
-        }).then((result) => {
+       }).then((result) => {
             if (result.isConfirmed) {
-                router.put(route('superadmin.feedbacks.restore', responseId), {}, {
+                router.put(route(`${routePrefix}.feedbacks.restore`, responseId), {}, {
                     preserveScroll: true,
                     replace: true,
                 });
             }
-        });
+        })
     };
 
     return (

@@ -28,8 +28,9 @@ Route::prefix('feedback-committee')->name('feedback_committee.')->group(function
     Route::get('/reports/{id}/docx', [ReportController::class, 'downloadDocx'])->name('reports.docx');
     Route::get('/reports/{id}/pdf', [ReportController::class, 'downloadPdf'])->name('reports.pdf');
 
-    // Feedbacks
+// Feedbacks
     Route::get('/feedbacks', [FeedbackController::class, 'index'])->name('feedbacks.index');
+    Route::get('/feedbacks/print', [FeedbackController::class, 'print'])->name('feedbacks.print');
     Route::delete('/feedbacks/{id}', [FeedbackController::class, 'archive'])->name('feedbacks.archive');
 
     // Requests Management (Feedback Committee <-> Focal Persons ONLY)

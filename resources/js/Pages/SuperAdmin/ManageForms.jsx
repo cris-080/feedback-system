@@ -9,7 +9,9 @@ import Pagination from '@/Components/Pagination';
 export default function ManageForms({forms, uniqueDepartments, filters, isSuperAdmin }) {
     const { flash, auth } = usePage().props; // <-- auth is defined here
     const userRole = auth?.user?.role?.toLowerCase()?.trim() || '';
-    const routePrefix = (userRole === 'feedback committee' || userRole === 'feedbackcommittee') ? 'feedback_committee' : 'superadmin';
+    const isFeedbackCommittee = userRole === 'feedback committee' || userRole === 'feedbackcommittee';
+    const canManage = Boolean(isSuperAdmin || isFeedbackCommittee);
+    const routePrefix = isFeedbackCommittee ? 'feedback_committee' : 'superadmin';
     // Safely fallback to an empty array if uniqueDepartments is undefined
     const safeDepartments = uniqueDepartments || [];
 
@@ -23,7 +25,7 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
 
    
     useEffect(() => {
-        if (!isSuperAdmin) return; // Skip filtering listener if not SuperAdmin
+        if (!canManage) return;
 
         if (isInitialRender.current) {
             isInitialRender.current = false;
@@ -44,7 +46,7 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
         }, 300);
 
         return () => clearTimeout(timeout);
-    }, [searchQuery, statusFilter, departmentFilter, isSuperAdmin]);
+    }, [searchQuery, statusFilter, departmentFilter, canManage, routePrefix]);
 
     // --- SWEETALERT2 TOAST NOTIFICATIONS ---
     useEffect(() => {
@@ -104,7 +106,7 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
             confirmButtonText: '<i class="fa-solid fa-box-archive"></i> Yes, Archive it!'
         }).then((result) => {
             if (result.isConfirmed) {
-                router.put(route('superadmin.forms.archive', formId), {}, { 
+                router.put(route(`${routePrefix}.forms.archive`, formId), {}, { 
                     preserveScroll: true,
                     onSuccess: () => {
                         Swal.fire({
@@ -142,14 +144,14 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
     const formList = forms?.data || forms || [];
 
     return (
-        <SuperAdminLayout headerTitle={isSuperAdmin ? "Manage Evaluation Forms" : "Department Evaluation Forms"}>
+        <SuperAdminLayout headerTitle={canManage ? "Manage Evaluation Forms" : "Department Evaluation Forms"}>
             <Head title="Manage Forms" />
             <div className="p-8 bg-gray-50 min-h-screen">
                 
                 <div className="max-w-7xl mx-auto space-y-6">
                     
-                    {/* --- TOOLBAR SECTION (SuperAdmin ONLY) --- */}
-                    {isSuperAdmin && (
+                    {/* --- TOOLBAR SECTION (SuperAdmin & Feedback Committee) --- */}
+                    {canManage && (
                         <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center bg-white p-4 rounded-lg shadow-sm border border-gray-200 gap-4">
                             
                            <div className="flex flex-col sm:flex-row items-center gap-3 w-full xl:w-auto flex-wrap md:flex-nowrap">
@@ -202,7 +204,7 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
 
                             {/* Action Buttons */}
                             <div className="flex w-full xl:w-auto gap-3 flex-col sm:flex-row">
-                                <Link href={route('superadmin.forms.builder')} className="bg-blue-600 hover:bg-blue-600 text-white px-6 py-2 rounded-md font-semibold text-sm transition shadow-sm w-full sm:w-auto text-center flex items-center justify-center whitespace-nowrap">
+                                <Link href={route(`${routePrefix}.forms.builder`)} className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-md font-semibold text-sm transition shadow-sm w-full sm:w-auto text-center flex items-center justify-center whitespace-nowrap">
                                     <i className="fa-solid fa-plus mr-2"></i> Create Form
                                 </Link>
                                 
@@ -247,8 +249,8 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
                                                 </td>
                                                 <td className="px-6 py-4 whitespace-nowrap text-center text-sm font-medium space-x-2">
                                                     
-                                                   {/* EVERYONE (SuperAdmin & Feedback Committee) gets the Preview Button */}
-                                                    <a href={route(`${routePrefix}.forms.preview`, form.form_id)}
+                                                   {/* Preview Button */}
+                                                    <a href={route(`${routePrefix}.forms.preview`, form.form_id)} 
                                                         target="_blank" 
                                                         rel="noreferrer"
                                                         className="w-8 h-8 bg-purple-100 text-purple-600 hover:bg-purple-600 hover:text-white rounded inline-flex justify-center items-center transition" 
@@ -256,8 +258,8 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
                                                         <i className="fa-solid fa-up-right-from-square"></i>
                                                     </a>
                                                     
-                                                    {/* ONLY SuperAdmins get the modification buttons */}
-                                                    {isSuperAdmin && (
+                                                    {/* Modification Buttons (SuperAdmin & Feedback Committee) */}
+                                                    {canManage && (
                                                         <>
                                                             {form.status === 'Draft' && (
                                                                 <button onClick={() => handlePublish(form.form_id, form.title)} 
@@ -271,7 +273,7 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
                                                                 <i className="fa-solid fa-box-archive"></i>
                                                             </button>
 
-                                                            <Link href={route('superadmin.forms.edit', form.form_id)}
+                                                            <Link href={route(`${routePrefix}.forms.edit`, form.form_id)}
                                                                 className="w-8 h-8 bg-gray-100 text-gray-600 hover:bg-gray-600 hover:text-white rounded inline-flex justify-center items-center transition" title="Edit">
                                                                 <i className="fa-solid fa-pen"></i>
                                                             </Link>

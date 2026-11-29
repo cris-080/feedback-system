@@ -71,13 +71,13 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
 
     const handleClearLogs = () => {
         Swal.fire({
-            title: 'Wipe All Audit Logs?',
-            text: "This will permanently erase ALL system audit logs from the database. This action cannot be undone!",
+            title: 'Clear Your Audit Logs?',
+            text: "This will clear all current audit logs from your view only. Other administrative roles will keep their own log history.",
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#dc2626',
             cancelButtonColor: '#6b7280',
-            confirmButtonText: '<i class="fa-solid fa-triangle-exclamation"></i> Yes, Wipe Everything'
+            confirmButtonText: '<i class="fa-solid fa-trash-can"></i> Yes, Clear My View'
         }).then((result) => {
             if (result.isConfirmed) {
                 router.delete(route(`${routePrefix}.audit-logs.clear`), {

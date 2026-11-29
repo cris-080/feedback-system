@@ -36,26 +36,71 @@ class ReportController extends Controller
     public function index(Request $request)
     {
         $departments = $this->getDepartmentsWithTemplateType();
-        $search = trim((string) $request->query('search', ''));
-        $deptFilter = $request->query('department', 'all');
+        $search      = trim((string) $request->query('search', ''));
+        $deptFilter  = $request->query('department', 'all');
+        $preset      = $request->query('preset', '');
+        $reportType  = $request->query('report_type', '');
+        $status      = $request->query('status', '');
+        $sort        = $request->query('sort', 'newest');
 
-        $query = Report::with(['department', 'generator'])->orderBy('created_at', 'desc');
+        // Base query for active (non-archived) reports
+        $baseQuery = Report::query();
 
+        if (Schema::hasColumn('reports', 'deleted_at')) {
+            $baseQuery->whereNull('deleted_at');
+        }
+
+        $baseQuery->where(function ($q) {
+            $q->whereNull('report_data->metadata->is_deleted')
+              ->orWhere('report_data->metadata->is_deleted', false);
+        });
+
+        // Live badge counts for Quick View preset pills
+        $counts = [
+            'all'            => (clone $baseQuery)->count(),
+            'pending_review' => (clone $baseQuery)->whereNotNull('department_id')->where('status', 'Submitted')->count(),
+            'global'         => (clone $baseQuery)->whereNull('department_id')->count(),
+            'approved'       => (clone $baseQuery)->where('status', 'Approved')->count(),
+            'returned'       => (clone $baseQuery)->where('status', 'Returned')->count(),
+            'drafts'         => (clone $baseQuery)->whereNotNull('department_id')->where('status', 'Draft')->count(),
+        ];
+
+        $query = (clone $baseQuery)->with(['department', 'generator']);
+
+        // 1. One-click Preset Filters
+        if ($preset === 'pending_review') {
+            $query->whereNotNull('department_id')->where('status', 'Submitted');
+        } elseif ($preset === 'global') {
+            $query->whereNull('department_id');
+        } elseif ($preset === 'approved') {
+            $query->where('status', 'Approved');
+        } elseif ($preset === 'returned') {
+            $query->where('status', 'Returned');
+        } elseif ($preset === 'drafts') {
+            $query->whereNotNull('department_id')->where('status', 'Draft');
+        } elseif ($preset === 'this_month') {
+            $query->whereYear('created_at', now()->year)
+                  ->whereMonth('created_at', now()->month);
+        }
+
+        // 2. Scope / Department Filter
         if ($deptFilter === 'global') {
             $query->whereNull('department_id');
         } elseif ($deptFilter !== 'all' && $deptFilter !== '') {
             $query->where('department_id', $deptFilter);
         }
 
-        if (Schema::hasColumn('reports', 'deleted_at')) {
-            $query->whereNull('deleted_at');
+        // 3. Template Type Filter (CC vs Non-CC)
+        if (in_array($reportType, ['cc', 'non-cc'], true)) {
+            $query->where('report_type', $reportType);
         }
-        
-        $query->where(function ($q) {
-            $q->whereNull('report_data->metadata->is_deleted')
-              ->orWhere('report_data->metadata->is_deleted', false);
-        });
 
+        // 4. Pipeline Status Filter
+        if (in_array($status, ['Draft', 'Submitted', 'Approved', 'Returned'], true)) {
+            $query->where('status', $status);
+        }
+
+        // 5. Search Filter
         if ($search !== '') {
             $like = '%' . $search . '%';
             $hasReportNameCol = Schema::hasColumn('reports', 'report_name');
@@ -82,10 +127,27 @@ class ReportController extends Controller
             });
         }
 
+        // 6. Sorting
+        if ($sort === 'oldest') {
+            $query->orderBy('created_at', 'asc');
+        } elseif ($sort === 'period_desc') {
+            $query->orderBy('end_date', 'desc')->orderBy('created_at', 'desc');
+        } else {
+            $query->orderBy('created_at', 'desc');
+        }
+
         return Inertia::render('SuperAdmin/Reports', [
             'departments' => $departments,
             'reports'     => $query->paginate(10)->withQueryString(),
-            'filters'     => ['search' => $search, 'department' => $deptFilter],
+            'counts'      => $counts,
+            'filters'     => [
+                'search'      => $search,
+                'department'  => $deptFilter,
+                'preset'      => $preset,
+                'report_type' => $reportType,
+                'status'      => $status,
+                'sort'        => $sort,
+            ],
         ]);
     }
 
@@ -107,7 +169,10 @@ class ReportController extends Controller
             : $reportService->generateLocalSnapshot($validated);
 
         if (!$report) {
-            return back()->with('error', 'No feedback data found for the selected department and date range.');
+            $typeLabel = strtoupper($validated['report_type']);
+            return back()->withErrors([
+                'error' => "No {$typeLabel} feedback data found for the selected target and date range. Please adjust your filters and try again.",
+            ]);
         }
 
         try {

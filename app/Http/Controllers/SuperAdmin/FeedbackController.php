@@ -33,8 +33,54 @@ class FeedbackController extends Controller
                 : [],
             'searchQuery'         => $filters['search'] ?? '',
             'sentimentFilter'     => $filters['sentiment'] ?? '',
-            'presetFilter'        => $filters['preset'] ?? '',
+           'presetFilter'        => $filters['preset'] ?? '',
             'departmentFilter'    => $filters['department'] ?? '',
+        ]);
+    }
+
+    /**
+     * Render a clean printable view of the filtered Feedback Datastore output.
+     */
+    public function print(Request $request)
+    {
+        $user = auth()->user();
+        $rawRole = strtolower(trim($user->role ?? ''));
+        $isSuperAdmin = $rawRole === 'superadmin';
+        $isFeedbackCommittee = $rawRole === 'feedback committee' || $rawRole === 'feedbackcommittee';
+        $filters = $request->only(['search', 'sentiment', 'preset', 'department']);
+
+        $feedbacks = Feedback::getDatastoreForPrint($user, $filters);
+
+        $presetLabels = [
+            ''                => 'All Feedback',
+            'harassment'      => 'Harassment Alerts',
+            'needs_attention' => 'Needs Attention',
+            'low_sqd'         => 'Low SQD Score',
+            'with_remarks'    => 'With Remarks',
+            'today'           => 'Submitted Today',
+        ];
+
+        $departmentScope = 'All Offices';
+        if (!$isSuperAdmin && !$isFeedbackCommittee) {
+            $departmentScope = Department::where('department_id', $user->department_id)->value('department_name') ?? 'Assigned Department';
+        } elseif (!empty($filters['department'])) {
+            $departmentScope = $filters['department'];
+        }
+
+        $generatedBy = trim(($user->firstname ?? '') . ' ' . ($user->lastname ?? ''));
+        if ($generatedBy === '') {
+            $generatedBy = $user->email ?? 'System User';
+        }
+
+        return view('exports.feedback_datastore_print', [
+            'feedbacks'       => $feedbacks,
+            'presetLabel'     => $presetLabels[$filters['preset'] ?? ''] ?? 'All Feedback',
+            'departmentScope' => $departmentScope,
+            'sentimentFilter' => $filters['sentiment'] ?? '',
+            'searchQuery'     => $filters['search'] ?? '',
+            'generatedBy'     => $generatedBy,
+            'generatedRole'   => $user->role ?? '',
+            'generatedAt'     => now()->setTimezone('Asia/Manila')->format('F j, Y, h:i A'),
         ]);
     }
 

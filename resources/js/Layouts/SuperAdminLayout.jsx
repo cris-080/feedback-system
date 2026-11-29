@@ -315,7 +315,7 @@ return (
                             className="h-10 w-10 object-contain mr-3 drop-shadow-md"
                         />
                         <h2 className="text-xl font-bold tracking-tight text-white whitespace-nowrap">
-                            CLSU <span className="text-[#FFD700]">FMS</span>
+                            SieL <span className="text-[#FFD700]">Feedback</span>
                         </h2>
                     </div>
                     

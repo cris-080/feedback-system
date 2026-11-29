@@ -7,8 +7,10 @@ use App\Models\Department;
 use App\Models\Feedback;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\HarassmentAlertMail;
+use App\Mail\FeedbackReceiptMail;
 use Illuminate\Support\Facades\Log;
 use App\Services\GeminiSentimentService;
+use Carbon\Carbon;
 
 class FeedbackSubmissionService
 {
@@ -23,9 +25,10 @@ class FeedbackSubmissionService
         $serviceFieldId = null;
         
         $fullForm = Form::getActiveForm($validated['form_id']);
+        $formattedSteps = $fullForm ? $fullForm->getFormattedSteps() : [];
         
-        if ($fullForm) {
-            foreach ($fullForm->getFormattedSteps() as $step => $fields) {
+        if (!empty($formattedSteps)) {
+            foreach ($formattedSteps as $step => $fields) {
                 foreach ($fields as $field) {
                     $fieldId = is_object($field) ? $field->field_id : $field['field_id'];
                     $fieldLabel = strtolower(is_object($field) ? $field->field_label : $field['field_label']);
@@ -69,8 +72,8 @@ class FeedbackSubmissionService
         $serviceProviderPosition = null;
         $providerPlaceholders = ['i do not know', "i don't know", 'unknown', 'n/a', 'na', 'none', 'wala', 'nothing'];
 
-        if ($fullForm) {
-            foreach ($fullForm->getFormattedSteps() as $step => $fields) {
+        if (!empty($formattedSteps)) {
+            foreach ($formattedSteps as $step => $fields) {
                 foreach ($fields as $field) {
                     $fieldId = is_object($field) ? $field->field_id : $field['field_id'];
                     $inputType = is_object($field) ? $field->input_type : $field['input_type'];
@@ -138,15 +141,19 @@ class FeedbackSubmissionService
         }
 
         // 4. SPLIT AND SAVE: Loop through each selected service and clone the submission
+        $controlNumbers = [];
         foreach ($servicesAvailed as $serviceName) {
             $clonedPayload = $validated;
             if ($serviceFieldId) {
                 $clonedPayload['answers'][$serviceFieldId] = $serviceName;
             }
-            Feedback::processSubmission($clonedPayload);
+            $controlNumbers[] = Feedback::processSubmission($clonedPayload);
         }
 
-        // 5. URGENT ALERT: Send Harassment Email
+        // 5. RESPONDENT RECEIPT: Send one combined copy of all answered fields
+        self::sendFeedbackReceipt($validated, $fullForm, $formattedSteps, $controlNumbers);
+
+        // 6. URGENT ALERT: Send Harassment Email
         if ($hasHarassment) {
             self::sendHarassmentAlert($validated, $harassmentDetails, $serviceProviderName, $serviceProviderPosition);
         }
@@ -187,12 +194,127 @@ class FeedbackSubmissionService
                 'service_provider_position' => $serviceProviderPosition,
             ];
             
-            try {
+           try {
                 Mail::to($recipients)->send(new HarassmentAlertMail($emailData));
             } catch (\Exception $e) {
                 // Log error but don't crash the form submission for the user!
                 Log::error('Harassment Alert Email Failed: ' . $e->getMessage());
             }
+        }
+    }
+
+    /**
+     * Compiles every answered field in step order and emails a receipt copy to the respondent.
+     */
+    private static function sendFeedbackReceipt(
+        array $validated,
+        ?Form $fullForm,
+        array $formattedSteps,
+        array $controlNumbers
+    ): void {
+        if (empty($validated['email_address'])) {
+            return;
+        }
+
+        $dept = Department::find($validated['department_id']);
+        $deptName = $dept ? $dept->department_name : 'General Office';
+        $isCC = $fullForm ? ($fullForm->form_type !== 'Non-CC') : true;
+
+        $stepTitles = [
+            1 => 'Step 1: General Transaction Profile',
+            2 => "Step 2: Citizen's Charter (CC) Questions",
+            3 => $isCC ? 'Step 3: Service Quality Dimensions (SQD)' : 'Step 2: Service Quality Dimensions (SQD)',
+            4 => $isCC ? 'Step 4: Overall Institutional Experience' : 'Step 3: Overall Institutional Experience',
+        ];
+
+        $sqdLabels = [
+            '1'   => '1 - Strongly Disagree',
+            '2'   => '2 - Disagree',
+            '3'   => '3 - Neutral',
+            '4'   => '4 - Agree',
+            '5'   => '5 - Strongly Agree',
+            'N/A' => 'N/A - Not Applicable',
+        ];
+
+        $starLabels = [
+            '1' => '1 / 5 (Poor)',
+            '2' => '2 / 5 (Fair)',
+            '3' => '3 / 5 (Satisfactory)',
+            '4' => '4 / 5 (Very Good)',
+            '5' => '5 / 5 (Excellent)',
+        ];
+
+        $sections = [];
+
+        foreach ($formattedSteps as $stepNum => $fields) {
+            $stepInt = (int) $stepNum;
+            if (!$isCC && $stepInt === 2) {
+                continue;
+            }
+
+            $sectionItems = [];
+
+            foreach ($fields as $field) {
+                $fieldId = is_object($field) ? $field->field_id : $field['field_id'];
+                $label = trim(is_object($field) ? $field->field_label : $field['field_label']);
+                $inputType = is_object($field) ? $field->input_type : $field['input_type'];
+                $normalizedLabel = rtrim($label, ':');
+
+                $rawAnswer = $validated['answers'][$fieldId] ?? null;
+
+                // Auto-fill the read-only Office/Department field since the frontend displays it without storing it in answers[]
+                if ($normalizedLabel === 'Name of Office/Department' && ($rawAnswer === null || $rawAnswer === '')) {
+                    $rawAnswer = $deptName;
+                }
+
+                if (is_array($rawAnswer)) {
+                    $cleanItems = array_values(array_filter(array_map(fn ($v) => trim((string) $v), $rawAnswer), fn ($v) => $v !== ''));
+                    $formattedAnswer = implode(', ', $cleanItems);
+                } else {
+                    $formattedAnswer = trim((string) ($rawAnswer ?? ''));
+                }
+
+                // Skip unanswered optional or hidden conditional fields
+                if ($formattedAnswer === '') {
+                    continue;
+                }
+
+                if (($inputType === 'radio_card' || str_contains(strtoupper($label), 'SQD')) && isset($sqdLabels[$formattedAnswer])) {
+                    $formattedAnswer = $sqdLabels[$formattedAnswer];
+                } elseif ($inputType === 'star_rating' && isset($starLabels[$formattedAnswer])) {
+                    $formattedAnswer = $starLabels[$formattedAnswer];
+                }
+
+                $sectionItems[] = [
+                    'label'  => $label,
+                    'answer' => $formattedAnswer,
+                ];
+            }
+
+            if (!empty($sectionItems)) {
+                $sections[] = [
+                    'title' => $stepTitles[$stepInt] ?? "Step {$stepInt}",
+                    'items' => $sectionItems,
+                ];
+            }
+        }
+
+        $receiptData = [
+            'form_title'       => $fullForm?->title ?? 'Client Satisfaction Measurement Form',
+            'department_name'  => $deptName,
+            'control_numbers'  => $controlNumbers,
+            'transaction_date' => !empty($validated['transaction_date'])
+                ? Carbon::parse($validated['transaction_date'])->format('F j, Y')
+                : 'N/A',
+            'submitted_at'     => now()->format('F j, Y g:i A'),
+            'email_address'    => $validated['email_address'],
+            'sections'         => $sections,
+        ];
+
+        try {
+            Mail::to($validated['email_address'])->send(new FeedbackReceiptMail($receiptData));
+        } catch (\Exception $e) {
+            Log::error('Feedback Receipt Email Failed: ' . $e->getMessage());
         }
     }
 }
