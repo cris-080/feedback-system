@@ -195,18 +195,20 @@ class AccountController extends Controller
     }
 
     /**
-     * RESET USER'S TWO-FACTOR AUTHENTICATION (SUPERADMIN ONLY)
+     * RESET USER'S TWO-FACTOR AUTHENTICATION (SUPERADMIN & FEEDBACK COMMITTEE)
      */
     public function resetTwoFactor($id)
     {
-        $actorRole = strtolower(trim(auth()->user()->role ?? ''));
-        if ($actorRole !== 'superadmin') {
-            abort(403, 'Only SuperAdmin can reset Two-Factor Authentication.');
+        $actor = auth()->user();
+        $actorRole = strtolower(trim($actor->role ?? ''));
+
+        if (!in_array($actorRole, ['superadmin', 'feedback committee', 'feedbackcommittee'], true)) {
+            abort(403, 'You are not authorized to reset Two-Factor Authentication.');
         }
 
         $user = Account::findOrFail($id);
 
-        if ($user->is_root && !auth()->user()->is_root) {
+        if ($user->is_root && !$actor->is_root) {
             return back()->with('error', 'Action Denied: You cannot reset Two-Factor Authentication for a Root SuperAdmin account.');
         }
 
@@ -220,7 +222,7 @@ class AccountController extends Controller
 
         try {
             Mail::raw(
-                "Hello {$user->firstname},\n\nYour Two-Factor Authentication (Google Authenticator) for SieL Feedback was reset by a SuperAdmin. If you did not request this, please contact the system administrator immediately.\n\nIf 2FA is required for your role, you will be prompted to set it up again on your next login.",
+                "Hello {$user->firstname},\n\nYour Two-Factor Authentication (Google Authenticator) for SieL Feedback was reset by {$actor->role}. If you did not request this, please contact the system administrator immediately.\n\nIf 2FA is required for your role, you will be prompted to set it up again on your next login.",
                 function ($message) use ($user) {
                     $message->to($user->email)->subject('SieL Feedback Security Notice: 2FA Reset');
                 }

@@ -74,6 +74,7 @@ Route::prefix('feedback-committee')->name('feedback_committee.')->group(function
     Route::delete('/users/{id}', [AccountController::class, 'destroy'])->middleware('throttle:admin-crud')->name('users.destroy');
     Route::patch('/users/{id}/suspend', [AccountController::class, 'suspend'])->name('users.suspend');
     Route::post('/users/{id}/reset-password', [AccountController::class, 'resetPassword'])->name('users.reset-password');
+    Route::post('/users/{id}/reset-2fa', [AccountController::class, 'resetTwoFactor'])->name('users.reset-2fa');
 
     // Form Management
     Route::get('/forms', [FormController::class, 'index'])->name('forms.index');

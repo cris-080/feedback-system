@@ -325,7 +325,7 @@ export default function Accounts({ accounts, departments, roles, filters }) {
             confirmButtonText: '<i class="fa-solid fa-shield-halved"></i> Yes, Reset 2FA',
         }).then((result) => {
             if (result.isConfirmed) {
-                router.post(route('superadmin.users.reset-2fa', userId), {}, {
+                router.post(route(`${routePrefix}.users.reset-2fa`, userId), {}, {
                     preserveScroll: true,
                 });
             }
@@ -502,7 +502,7 @@ export default function Accounts({ accounts, departments, roles, filters }) {
                                                                     <i className="fa-solid fa-key"></i>
                                                                 </button>
 
-                                                                {rawRole === 'superadmin' && acc.two_factor_confirmed_at && (
+                                                                {['superadmin', 'feedback committee', 'feedbackcommittee'].includes(rawRole) && acc.two_factor_confirmed_at && (
                                                                     <button onClick={() => handleResetTwoFactor(userId, fullName)} className="w-8 h-8 flex-shrink-0 bg-purple-100 text-purple-600 hover:bg-purple-600 hover:text-white rounded flex justify-center items-center transition tooltip" title="Reset Google Authenticator (2FA)">
                                                                         <i className="fa-solid fa-shield-halved"></i>
                                                                     </button>
