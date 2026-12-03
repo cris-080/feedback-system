@@ -166,7 +166,7 @@ class PublicFeedbackController extends Controller
         $validated = $request->validate([
             'form_id'          => 'required|integer|exists:forms,form_id',
             'department_id'    => 'required|integer|exists:department,department_id',
-            'email_address'    => 'required|email|max:255',
+            'email_address'    => 'required|email:rfc,dns|max:255',
             'transaction_date' => 'required|date|before_or_equal:today',
             'answers'          => 'required|array',
             'is_kiosk'         => 'required|boolean',

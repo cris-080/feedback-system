@@ -31,7 +31,7 @@ class QrCodeController extends Controller
         $request->validate([
             'department_id'      => 'required|integer|exists:department,department_id',
             'label'              => 'required|string|max:255',
-            'focal_person_email' => 'required|email',
+            'focal_person_email' => 'required|email:rfc,dns',
         ]);
 
         // 2. Generate the unique secure token

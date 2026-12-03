@@ -119,6 +119,24 @@ export default function Requests({ requests, carNotices }) {
         });
     };
 
+    const handleDeleteCar = (requestId) => {
+        Swal.fire({
+            title: 'Delete Compliance Notice?',
+            text: 'Remove this closed compliance notice from your view? The Feedback Committee will still keep their record.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc2626',
+            cancelButtonColor: '#6b7280',
+            confirmButtonText: 'Yes, Delete it!'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                router.delete(route('focalperson.requests.destroy', requestId), {
+                    preserveScroll: true
+                });
+            }
+        });
+    };
+
     // All Focal Person requests route exclusively to the Feedback Committee
     const typeOptions = [
         'Compliance Review',
@@ -295,9 +313,19 @@ export default function Requests({ requests, carNotices }) {
                                                             </span>
                                                         )}
                                                         {car.status === 'Closed' && (
-                                                            <span className="text-emerald-600 text-xs font-semibold">
-                                                                <i className="fa-solid fa-circle-check mr-1"></i> Verified & Closed
-                                                            </span>
+                                                            <div className="inline-flex items-center justify-center gap-2">
+                                                                <span className="text-emerald-600 text-xs font-semibold">
+                                                                    <i className="fa-solid fa-circle-check mr-1"></i> Verified & Closed
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleDeleteCar(car.request_id)}
+                                                                    className="w-8 h-8 bg-gray-100 text-gray-500 hover:bg-red-600 hover:text-white rounded-lg inline-flex justify-center items-center transition border border-gray-200"
+                                                                    title="Delete Notice"
+                                                                >
+                                                                    <i className="fa-solid fa-trash-can text-xs"></i>
+                                                                </button>
+                                                            </div>
                                                         )}
                                                     </td>
                                                 </tr>

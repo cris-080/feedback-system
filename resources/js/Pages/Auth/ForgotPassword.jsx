@@ -1,16 +1,30 @@
+import { useState, useEffect } from 'react';
 import InputError from '@/Components/InputError';
 import TextInput from '@/Components/TextInput';
 import { Head, Link, useForm } from '@inertiajs/react';
+import ForgotPasswordSkeleton from '@/Components/Skeletons/ForgotPasswordSkeleton';
 
 export default function ForgotPassword({ status }) {
+    const [isLoading, setIsLoading] = useState(true);
+
     const { data, setData, post, processing, errors } = useForm({
         email: '',
     });
+
+    useEffect(() => {
+        if (!isLoading) return;
+        const timer = setTimeout(() => setIsLoading(false), 450);
+        return () => clearTimeout(timer);
+    }, [isLoading]);
 
     const submit = (e) => {
         e.preventDefault();
         post(route('password.email'));
     };
+
+    if (isLoading) {
+        return <ForgotPasswordSkeleton />;
+    }
 
     return (
         <div className="min-h-screen flex bg-gray-50 font-sans">
@@ -63,9 +77,10 @@ export default function ForgotPassword({ status }) {
             
             </div>
 
-            {/* Right Interactive Form Area */}
-            <div className="flex-1 flex items-center justify-center p-6 sm:p-12 lg:p-16">
-                <div className="w-full max-w-md bg-white p-8 sm:p-10 rounded-2xl shadow-xl shadow-gray-200/60 border border-gray-100">
+          {/* Right Interactive Form Area */}
+            <div className="flex-1 min-h-[calc(100vh-360px)] lg:min-h-screen flex flex-col justify-between p-8 sm:p-12 lg:p-16">
+                <div className="w-full max-w-md mx-auto my-auto py-6">
+                    <div className="w-full bg-white p-8 sm:p-10 rounded-2xl shadow-xl shadow-gray-200/60 border border-gray-100">
                     
                     {/* Header Details */}
                     <div className="text-left mb-8">
@@ -150,6 +165,11 @@ export default function ForgotPassword({ status }) {
                         </Link>
                     </div>
 
+                    </div>
+                </div>
+
+                <div className="w-full pt-6 border-t border-gray-200 text-xs text-gray-400 flex items-center justify-center text-center">
+                    <span>&copy; {new Date().getFullYear()} SieL Feedback &bull; Central Luzon State University</span>
                 </div>
             </div>
         </div>

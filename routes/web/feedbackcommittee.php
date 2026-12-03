@@ -31,6 +31,7 @@ Route::prefix('feedback-committee')->name('feedback_committee.')->group(function
 // Feedbacks
     Route::get('/feedbacks', [FeedbackController::class, 'index'])->name('feedbacks.index');
     Route::get('/feedbacks/print', [FeedbackController::class, 'print'])->name('feedbacks.print');
+    Route::delete('/feedbacks/purge-old', [FeedbackController::class, 'purgeOld'])->name('feedbacks.purge-old');
     Route::delete('/feedbacks/{id}', [FeedbackController::class, 'archive'])->name('feedbacks.archive');
 
     // Requests Management (Feedback Committee <-> Focal Persons ONLY)

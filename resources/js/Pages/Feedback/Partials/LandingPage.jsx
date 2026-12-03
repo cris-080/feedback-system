@@ -79,10 +79,7 @@ export default function LandingPage({ form, departmentName, onStart, qrData }) {
                         </span>
                         {qrData ? 'Kiosk Live' : 'Active Session'}
                     </span>
-                    <span className="text-[11px] font-black tracking-wide text-[#1E6031]">
-                        SieL <span className="text-amber-500">Feedback</span>
-                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest ml-1.5">• Official Portal</span>
-                    </span>
+                    
                 </div>
 
                 {qrData ? (

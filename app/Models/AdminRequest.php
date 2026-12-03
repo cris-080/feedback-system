@@ -25,6 +25,8 @@ class AdminRequest extends Model
         'remarks',
         'fp_response',
         'is_notified_focal',
+        'is_cleared_by_committee',
+        'is_cleared_by_focal',
     ];
 
     // Relationship to the Account model
@@ -101,7 +103,7 @@ class AdminRequest extends Model
     public static function getPersonalRequests($userId, $perPage = 10, $search = null, $status = null, $recipient = null)
     {
         $query = self::where('admin_id', $userId)
-            ->where('is_cleared_by_committee', false);
+            ->where('is_cleared_by_focal', false);
 
         if (!empty($recipient)) {
             $query->where('recipient', $recipient);
@@ -152,7 +154,10 @@ class AdminRequest extends Model
             ->where('admin_requests.recipient', 'Focal Person');
 
         if (!empty($departmentId)) {
-            $query->where('admin_requests.target_department_id', $departmentId);
+            $query->where('admin_requests.target_department_id', $departmentId)
+                  ->where('admin_requests.is_cleared_by_focal', false);
+        } else {
+            $query->where('admin_requests.is_cleared_by_committee', false);
         }
 
         if (!empty($status)) {

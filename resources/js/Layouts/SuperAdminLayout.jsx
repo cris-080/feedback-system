@@ -1,6 +1,11 @@
 import { Link, usePage, router } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
+import PageSkeleton, { resolveSuperGroupSkeleton } from '@/Components/Skeletons/PageSkeleton';
+import SuperAdminLayoutSkeleton from '@/Components/Skeletons/SuperAdminLayoutSkeleton';
+// Resets automatically on full browser refresh (F5) while staying true across Inertia SPA navigation
+let hasHydratedSuperGroupLayout = false;
+
 
 export default function SuperAdminLayout({ children, headerTitle }) {
     // 1. ADDED: Extracted 'flash' from usePage().props
@@ -29,12 +34,86 @@ export default function SuperAdminLayout({ children, headerTitle }) {
     const [showDropdown, setShowDropdown] = useState(false);
     const [showNotifications, setShowNotifications] = useState(false);
     
-    const dropdownRef = useRef(null);
+   const dropdownRef = useRef(null);
     const notifRef = useRef(null);
+    const [pendingSkeleton, setPendingSkeleton] = useState(null);
+    const [initialLayoutSkeleton, setInitialLayoutSkeleton] = useState(() => {
+        if (!isSuperGroup || typeof window === 'undefined') return null;
+
+        const currentPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+        const isPostLogin = Boolean(
+            flash?.login_success ||
+            window.location.search.includes('login=') ||
+            sessionStorage.getItem('show_post_login_skeleton') === '1'
+        );
+
+        if (!hasHydratedSuperGroupLayout || isPostLogin) {
+            return resolveSuperGroupSkeleton(currentPath) || 'generic';
+        }
+
+        return null;
+    });
+
+    useEffect(() => {
+        if (!initialLayoutSkeleton) return;
+
+        const timer = setTimeout(() => {
+            hasHydratedSuperGroupLayout = true;
+            sessionStorage.removeItem('show_post_login_skeleton');
+            setInitialLayoutSkeleton(null);
+        }, 550);
+
+        return () => clearTimeout(timer);
+    }, [initialLayoutSkeleton]);
 
     useEffect(() => {
         setMobileOpen(false);
     }, [url]);
+
+    // --- SIDEBAR & DASHBOARD SKELETON LOADER (SuperAdmin & Feedback Committee) ---
+    useEffect(() => {
+        if (!isSuperGroup) {
+            setPendingSkeleton(null);
+            return;
+        }
+
+        const removeStartListener = router.on('start', (event) => {
+            const visit = event.detail?.visit;
+            if (!visit) return;
+
+            const method = (visit.method || 'get').toLowerCase();
+            const isPartialReload = Array.isArray(visit.only) && visit.only.length > 0;
+
+            // Never flash skeletons on mutations or background Reverb/notification partial reloads
+            if (method !== 'get' || isPartialReload) return;
+
+            const parsedUrl = visit.url instanceof URL
+                ? visit.url
+                : new URL(String(visit.url || ''), window.location.origin);
+
+            const targetPath = parsedUrl.pathname.replace(/\/+$/, '') || '/';
+            const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+            const targetKey = resolveSuperGroupSkeleton(targetPath);
+
+            if (!targetKey) return;
+
+            if (targetPath !== currentPath || targetKey === 'dashboard') {
+                hasHydratedSuperGroupLayout = true;
+                sessionStorage.removeItem('show_post_login_skeleton');
+                setInitialLayoutSkeleton(null);
+                setPendingSkeleton(targetKey);
+            }
+        });
+
+        const removeFinishListener = router.on('finish', () => {
+            setPendingSkeleton(null);
+        });
+
+        return () => {
+            removeStartListener();
+            removeFinishListener();
+        };
+    }, [isSuperGroup]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -257,6 +336,7 @@ export default function SuperAdminLayout({ children, headerTitle }) {
             confirmButtonText: '<i class="fa-solid fa-arrow-right-from-bracket"></i> Yes, Log Out!'
        }).then((result) => {
             if (result.isConfirmed) {
+                hasHydratedSuperGroupLayout = false;
                 router.post(route('logout'));
             }
         });
@@ -289,7 +369,18 @@ export default function SuperAdminLayout({ children, headerTitle }) {
         );
     };
 
-return (
+if (initialLayoutSkeleton) {
+        return (
+            <SuperAdminLayoutSkeleton
+                pageKey={initialLayoutSkeleton}
+                isSuperAdmin={isSuperAdmin}
+                isFeedbackCommittee={isFeedbackCommittee}
+                isSuperGroup={isSuperGroup}
+            />
+        );
+    }
+
+    return (
         <div className="min-h-screen bg-gray-50 flex font-sans relative overflow-x-hidden">
             {mobileOpen && (
                 <div 
@@ -689,7 +780,15 @@ return (
 
                 {/* Dynamic Content */}
                 <main className="flex-1 overflow-y-auto bg-gray-100 p-8">
-                    {children}
+                    {pendingSkeleton ? (
+                        <PageSkeleton
+                            pageKey={pendingSkeleton}
+                            isSuperAdmin={isSuperAdmin}
+                            isSuperGroup={isSuperGroup}
+                        />
+                    ) : (
+                        children
+                    )}
                 </main>
             </div>
         </div>

@@ -40,7 +40,7 @@ class AccountController extends Controller
             'firstname'     => 'required|string|max:50',
             'lastname'      => 'required|string|max:50',
             'username'      => 'required|string|max:50|unique:account,username',
-            'email'         => 'required|email|max:100|unique:account,email',
+            'email'         => 'required|email:rfc,dns|max:100|unique:account,email',
             'role'          => 'required|string|in:SuperAdmin,Feedback Committee,Focal Person',
             'role_id'       => 'nullable|integer|exists:roles,role_id',
             'department_id' => 'required_if:role,Focal Person|nullable|integer|exists:department,department_id',
@@ -192,6 +192,44 @@ class AccountController extends Controller
         AuditLog::logAction('Updated', 'Accounts', "Force-reset password to default for {$user->email}.");
 
         return redirect()->back()->with('success', "Password successfully reset to the default system password.");
+    }
+
+    /**
+     * RESET USER'S TWO-FACTOR AUTHENTICATION (SUPERADMIN ONLY)
+     */
+    public function resetTwoFactor($id)
+    {
+        $actorRole = strtolower(trim(auth()->user()->role ?? ''));
+        if ($actorRole !== 'superadmin') {
+            abort(403, 'Only SuperAdmin can reset Two-Factor Authentication.');
+        }
+
+        $user = Account::findOrFail($id);
+
+        if ($user->is_root && !auth()->user()->is_root) {
+            return back()->with('error', 'Action Denied: You cannot reset Two-Factor Authentication for a Root SuperAdmin account.');
+        }
+
+        $user->resetTwoFactor();
+
+        AuditLog::logAction(
+            'Updated',
+            'Accounts',
+            "Reset Two-Factor Authentication (Google Authenticator) for {$user->email}."
+        );
+
+        try {
+            Mail::raw(
+                "Hello {$user->firstname},\n\nYour Two-Factor Authentication (Google Authenticator) for SieL Feedback was reset by a SuperAdmin. If you did not request this, please contact the system administrator immediately.\n\nIf 2FA is required for your role, you will be prompted to set it up again on your next login.",
+                function ($message) use ($user) {
+                    $message->to($user->email)->subject('SieL Feedback Security Notice: 2FA Reset');
+                }
+            );
+        } catch (\Throwable $e) {
+            // Keep reset succeeding even if mail server is offline
+        }
+
+        return back()->with('success', "Two-Factor Authentication has been reset for {$user->firstname} {$user->lastname}.");
     }
 
    /**

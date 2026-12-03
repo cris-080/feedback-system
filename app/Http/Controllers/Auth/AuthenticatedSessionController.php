@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use App\Models\Account;
 use App\Models\AuditLog;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
@@ -48,12 +49,14 @@ class AuthenticatedSessionController extends Controller
     {
         $request->authenticate();
 
-       // --- ACCOUNT SUSPENSION CHECK ---
-        if ($request->user()->status === 'Suspended') {
-            $reason = $request->user()->suspension_reason ?? 'Please contact the SuperAdmin.';
-            
+        $user = $request->user();
+
+        // --- ACCOUNT SUSPENSION CHECK ---
+        if ($user->status === 'Suspended') {
+            $reason = $user->suspension_reason ?? 'Please contact the SuperAdmin.';
+
             Auth::guard('web')->logout();
-            
+
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
@@ -61,17 +64,44 @@ class AuthenticatedSessionController extends Controller
                 'email' => "This account has been suspended. Reason: {$reason}",
             ]);
         }
-        // --------------------------------
-        // --------------------------------
+
+        // --- TWO-FACTOR AUTHENTICATION GATE ---
+        if ($user->hasTwoFactorEnabled() || $user->requiresTwoFactor()) {
+            $remember = $request->boolean('remember');
+            $mode = $user->hasTwoFactorEnabled() ? 'challenge' : 'setup';
+
+            Auth::guard('web')->logout();
+            $request->session()->regenerate();
+
+            $request->session()->put('two_factor.login', [
+                'id'         => $user->user_id,
+                'remember'   => $remember,
+                'mode'       => $mode,
+                'confirmed'  => false,
+                'expires_at' => now()->addMinutes($mode === 'setup' ? 15 : 10)->timestamp,
+            ]);
+
+            return redirect()->route($mode === 'challenge' ? 'two-factor.challenge' : 'two-factor.setup');
+        }
+
+        return self::finalizeLogin($request, $user, $request->boolean('remember'), false);
+    }
+
+    /**
+     * Complete login, log audit entry, and perform full reload so Ziggy admin routes load.
+     */
+    public static function finalizeLogin(Request $request, Account $user, bool $remember = false, bool $authenticate = true): SymfonyResponse
+    {
+        if ($authenticate) {
+            Auth::guard('web')->login($user, $remember);
+        }
 
         $request->session()->regenerate();
 
-        // Record the login event
         AuditLog::logAction('Logged In', 'Authentication', 'User successfully logged into the system.');
 
-        $role = strtolower(trim($request->user()->role ?? ''));
+        $role = strtolower(trim($user->role ?? ''));
 
-        // Route each role to its own URL prefix
         $fallbackUrl = match ($role) {
             'superadmin' => route('superadmin.dashboard'),
             'feedback committee', 'feedbackcommittee' => route('feedback_committee.dashboard'),
@@ -86,12 +116,13 @@ class AuthenticatedSessionController extends Controller
             ? $intendedUrl
             : $fallbackUrl;
 
-        // Send a hidden flash message to trigger the login popup
         $request->session()->flash('login_success', true);
 
-        // Using Inertia::location forces a full page reload to clear Ziggy route cache
+        // Forces full browser reload so Blade switches from @routes('public') to @routes('admin')
         return Inertia::location($targetUrl);
     }
+
+    
     /**
      * Destroy an authenticated session.
      */

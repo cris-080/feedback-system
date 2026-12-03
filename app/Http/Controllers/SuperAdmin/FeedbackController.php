@@ -5,8 +5,11 @@ namespace App\Http\Controllers\SuperAdmin;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Events\SystemDataUpdated;
+use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Feedback;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class FeedbackController extends Controller
@@ -125,7 +128,54 @@ class FeedbackController extends Controller
             // Keep restore succeeding even if broadcast server is offline
         }
 
-        return back()->with('success', "Feedback {$feedback->control_number} has been restored to dashboard analytics.");
+     return back()->with('success', "Feedback {$feedback->control_number} has been restored to dashboard analytics.");
+    }
+
+    /**
+     * Permanently purge archived feedback submitted 5 or more years ago.
+     */
+    public function purgeOld()
+    {
+        $role = strtolower(trim(auth()->user()->role ?? ''));
+        if (!in_array($role, ['superadmin', 'feedback committee', 'feedbackcommittee'])) {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $cutoff = Carbon::now()->subYears(5);
+
+        $oldIds = Feedback::onlyTrashed()
+            ->whereNotNull('submitted_at')
+            ->where('submitted_at', '<=', $cutoff)
+            ->pluck('response_id');
+
+        if ($oldIds->isEmpty()) {
+            return back()->with(
+                'error',
+                "No archived feedback records were submitted 5 or more years ago (on or before {$cutoff->format('M j, Y')})."
+            );
+        }
+
+        $deletedCount = $oldIds->count();
+
+        DB::transaction(function () use ($oldIds) {
+            foreach ($oldIds->chunk(500) as $chunk) {
+                $ids = $chunk->all();
+                DB::table('feedback_answers')->whereIn('response_id', $ids)->delete();
+                DB::table('sentiment_analysis')->whereIn('response_id', $ids)->delete();
+                DB::table('feedback')->whereIn('response_id', $ids)->delete();
+            }
+        });
+
+        AuditLog::logAction(
+            'Deleted',
+            'System Archives',
+            "Permanently purged {$deletedCount} archived feedback record(s) submitted on or before {$cutoff->format('Y-m-d')}."
+        );
+
+        return back()->with(
+            'success',
+            "Permanently deleted {$deletedCount} archived feedback record(s) submitted 5 or more years ago."
+        );
     }
 
     /**

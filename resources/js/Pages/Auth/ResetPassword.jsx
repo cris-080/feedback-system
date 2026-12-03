@@ -1,9 +1,12 @@
 import InputError from '@/Components/InputError';
 import TextInput from '@/Components/TextInput';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import ResetPasswordSkeleton from '@/Components/Skeletons/ResetPasswordSkeleton';
 
 export default function ResetPassword({ token, email }) {
+    const [isLoading, setIsLoading] = useState(true);
+
     const { data, setData, post, processing, errors, reset } = useForm({
         token: token,
         email: email || '',
@@ -14,6 +17,12 @@ export default function ResetPassword({ token, email }) {
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
+    useEffect(() => {
+        if (!isLoading) return;
+        const timer = setTimeout(() => setIsLoading(false), 450);
+        return () => clearTimeout(timer);
+    }, [isLoading]);
+
     const submit = (e) => {
         e.preventDefault();
 
@@ -21,6 +30,10 @@ export default function ResetPassword({ token, email }) {
             onFinish: () => reset('password', 'password_confirmation'),
         });
     };
+
+    if (isLoading) {
+        return <ResetPasswordSkeleton />;
+    }
 
     return (
         <div className="min-h-screen flex bg-gray-50 font-sans">
@@ -82,8 +95,9 @@ export default function ResetPassword({ token, email }) {
             </div>
 
             {/* Right Interactive Form Area */}
-            <div className="flex-1 flex items-center justify-center p-6 sm:p-12 lg:p-16">
-                <div className="w-full max-w-md bg-white p-8 sm:p-10 rounded-2xl shadow-xl shadow-gray-200/60 border border-gray-100">
+            <div className="flex-1 min-h-[calc(100vh-360px)] lg:min-h-screen flex flex-col justify-between p-8 sm:p-12 lg:p-16">
+                <div className="w-full max-w-md mx-auto my-auto py-6">
+                    <div className="w-full bg-white p-8 sm:p-10 rounded-2xl shadow-xl shadow-gray-200/60 border border-gray-100">
                     
                     {/* Form Header */}
                     <div className="text-left mb-8">
@@ -220,6 +234,11 @@ export default function ResetPassword({ token, email }) {
                         </Link>
                     </div>
 
+                    </div>
+                </div>
+
+                <div className="w-full pt-6 border-t border-gray-200 text-xs text-gray-400 flex items-center justify-center text-center">
+                    <span>&copy; {new Date().getFullYear()} SieL Feedback &bull; Central Luzon State University</span>
                 </div>
             </div>
         </div>

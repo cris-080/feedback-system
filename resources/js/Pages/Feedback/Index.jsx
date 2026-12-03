@@ -3,12 +3,15 @@ import { Head, useForm } from '@inertiajs/react';
 import Swal from 'sweetalert2';
 import LandingPage from './Partials/LandingPage';
 import { StepOne, StepTwo, StepThree, StepFour } from './Partials/FormSteps';
+import FeedbackFormSkeleton, { LandingPageSkeleton } from '@/Components/Skeletons/FeedbackFormSkeleton';
 
 export default function FeedbackIndex({ form, departmentName, serviceProviders = [], isCC, steps, qr_id, ph_regions, qr_data, already_submitted }) {
     // If the backend says they already submitted, instantly show the Thank You page
     const [status, setStatus] = useState(already_submitted ? 'submitted' : 'active');
     const [timeLeft, setTimeLeft] = useState(3600); 
     const [hasStarted, setHasStarted] = useState(false);
+    const [isLandingLoading, setIsLandingLoading] = useState(!already_submitted);
+    const [isFormLoading, setIsFormLoading] = useState(false);
 
     const urlParams = new URLSearchParams(window.location.search);
     const isKiosk = urlParams.get('kiosk') === 'true';
@@ -24,10 +27,25 @@ export default function FeedbackIndex({ form, departmentName, serviceProviders =
         is_kiosk: isKiosk
     });
 
-    
+    useEffect(() => {
+        if (!isLandingLoading) return;
+        const timer = setTimeout(() => setIsLandingLoading(false), 500);
+        return () => clearTimeout(timer);
+    }, [isLandingLoading]);
 
     useEffect(() => {
-        if (!isQR || status !== 'active' || !hasStarted) return; 
+        if (!isFormLoading) return;
+        const timer = setTimeout(() => setIsFormLoading(false), 450);
+        return () => clearTimeout(timer);
+    }, [isFormLoading]);
+
+    const handleStartForm = () => {
+        setHasStarted(true);
+        setIsFormLoading(true);
+    };
+
+    useEffect(() => {
+        if (!isQR || status !== 'active' || !hasStarted || isFormLoading) return;
         const timer = setInterval(() => {
             setTimeLeft((prevTime) => {
                 if (prevTime <= 1) {
@@ -51,7 +69,7 @@ export default function FeedbackIndex({ form, departmentName, serviceProviders =
             });
         }, 1000);
         return () => clearInterval(timer);
-    }, [status, isQR, hasStarted]);
+    }, [status, isQR, hasStarted, isFormLoading]);
 
     useEffect(() => {
         if (!isQR) return; 
@@ -300,8 +318,16 @@ export default function FeedbackIndex({ form, departmentName, serviceProviders =
         );
     }
 
-    if (!hasStarted && status === 'active') {
-        return <LandingPage form={form} departmentName={departmentName} onStart={() => setHasStarted(true)} qrData={qr_data} />;
+   if (!hasStarted && status === 'active') {
+        if (isLandingLoading) {
+            return <LandingPageSkeleton hasQr={Boolean(qr_data)} formTitle={form?.title} />;
+        }
+
+        return <LandingPage form={form} departmentName={departmentName} onStart={handleStartForm} qrData={qr_data} />;
+    }
+
+    if (isFormLoading) {
+        return <FeedbackFormSkeleton isCC={Boolean(isCC)} isQR={isQR} />;
     }
 
     return (

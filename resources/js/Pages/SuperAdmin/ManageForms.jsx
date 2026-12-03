@@ -5,6 +5,7 @@ import SuperAdminLayout from '../../Layouts/SuperAdminLayout';
 import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
+import { FormsTableRowsSkeleton } from '@/Components/Skeletons/FormsSkeleton';
 
 export default function ManageForms({forms, uniqueDepartments, filters, isSuperAdmin }) {
     const { flash, auth } = usePage().props; // <-- auth is defined here
@@ -20,6 +21,7 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
     const [searchQuery, setSearchQuery] = useState(filters?.search || '');
     const [statusFilter, setStatusFilter] = useState(filters?.status || '');
     const [departmentFilter, setDepartmentFilter] = useState(filters?.department || '');
+    const [isTableLoading, setIsTableLoading] = useState(false);
 
     const isInitialRender = useRef(true);
 
@@ -41,7 +43,13 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
             router.get(
                 route(`${routePrefix}.forms.index`),
                 queryParams,
-                { preserveState: true, preserveScroll: true, replace: true }
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onStart: () => setIsTableLoading(true),
+                    onFinish: () => setIsTableLoading(false),
+                }
             );
         }, 300);
 
@@ -226,7 +234,9 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white divide-y divide-gray-200">
-                                    {!(forms?.data || forms).length ? (
+                                    {isTableLoading ? (
+                                        <FormsTableRowsSkeleton rows={6} canManage={canManage} />
+                                    ) : !(forms?.data || forms).length ? (
                                         <tr>
                                             <td colSpan={5} className="px-6 py-12 text-center text-gray-500">
                                                 <i className="fa-solid fa-filter-circle-xmark text-4xl mb-4 block text-gray-300"></i>

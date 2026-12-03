@@ -4,6 +4,7 @@ import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
+import { ReportsTableRowsSkeleton } from '@/Components/Skeletons/ReportsSkeleton';
 
 export default function Reports({ departments = [], reports = { data: [] }, counts = {}, filters = {} }) {
     const { flash, auth } = usePage().props;
@@ -21,6 +22,7 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
     const [sortBy, setSortBy] = useState(filters?.sort || 'newest');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [animateModal, setAnimateModal] = useState(false);
+    const [isTableLoading, setIsTableLoading] = useState(false);
     const isInitialMount = useRef(true);
 
     const hasDropdownFilters = Boolean(
@@ -364,6 +366,8 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
                     preserveState: true,
                     preserveScroll: true,
                     replace: true,
+                    onStart: () => setIsTableLoading(true),
+                    onFinish: () => setIsTableLoading(false),
                 }
             );
         }, 300);
@@ -543,7 +547,9 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100 bg-white">
-                                {filteredArchive.length === 0 ? (
+                                {isTableLoading ? (
+                                    <ReportsTableRowsSkeleton rows={6} />
+                                ) : filteredArchive.length === 0 ? (
                                     <tr>
                                         <td colSpan={5} className="px-6 py-16 text-center text-gray-400">
                                             <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-400 text-lg">

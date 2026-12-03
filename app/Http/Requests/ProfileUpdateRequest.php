@@ -20,7 +20,7 @@ class ProfileUpdateRequest extends FormRequest
             'firstname' => ['required', 'string', 'max:255'],
             'lastname'  => ['required', 'string', 'max:255'],
             // If you use username instead of email, change 'email' to 'username' below:
-            'email'     => ['required', 'string', 'email', 'max:255', Rule::unique('account', 'email')->ignore($this->user()->id, 'user_id')],
+           'email'     => ['required', 'string', 'email:rfc,dns', 'max:255', Rule::unique('account', 'email')->ignore($this->user()->id, 'user_id')],
         ];
     }
 }

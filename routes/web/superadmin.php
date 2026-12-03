@@ -30,8 +30,8 @@ Route::prefix('superadmin')->name('superadmin.')->group(function () {
     // Feedbacks & SuperAdmin Harassment Notification Clearing
     Route::get('/feedbacks', [FeedbackController::class, 'index'])->name('feedbacks.index');
     Route::get('/feedbacks/print', [FeedbackController::class, 'print'])->name('feedbacks.print');
+    Route::delete('/feedbacks/purge-old', [FeedbackController::class, 'purgeOld'])->name('feedbacks.purge-old');
     Route::delete('/feedbacks/{id}', [FeedbackController::class, 'archive'])->name('feedbacks.archive');
-    Route::delete('/notifications/{id}', [FeedbackController::class, 'clearNotification'])->name('notifications.clear');
     
     // Role Management
     Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
@@ -66,7 +66,8 @@ Route::prefix('superadmin')->name('superadmin.')->group(function () {
     Route::delete('/users/{id}', [AccountController::class, 'destroy'])->middleware('throttle:admin-crud')->name('users.destroy');
     Route::patch('/users/{id}/suspend', [AccountController::class, 'suspend'])->name('users.suspend');
     Route::post('/users/{id}/reset-password', [AccountController::class, 'resetPassword'])->name('users.reset-password');
-
+    Route::post('/users/{id}/reset-2fa', [AccountController::class, 'resetTwoFactor'])->name('users.reset-2fa');
+    
     // Form Management
     Route::get('/forms', [FormController::class, 'index'])->name('forms.index');
     Route::get('/form-builder', [FormBuilderController::class, 'create'])->name('forms.builder');

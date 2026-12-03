@@ -4,6 +4,7 @@ import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import Swal from 'sweetalert2';
 import Pagination from '@/Components/Pagination';
 import SearchFilter from '@/Components/SearchFilter';
+import { RequestsTableRowsSkeleton } from '@/Components/Skeletons/RequestsSkeleton';
 
 export default function Requests({ inboxRequests, carRequests, departments = [] }) {
     const { flash } = usePage().props;
@@ -33,6 +34,7 @@ export default function Requests({ inboxRequests, carRequests, departments = [] 
     const queryParams = new URLSearchParams(window.location.search);
     const [searchQuery, setSearchQuery] = useState(queryParams.get('search') || '');
     const [statusFilter, setStatusFilter] = useState(queryParams.get('status') || '');
+    const [isTableLoading, setIsTableLoading] = useState(false);
     const isInitialRender = useRef(true);
     const hasActiveFilters = Boolean(statusFilter);
 
@@ -50,7 +52,13 @@ export default function Requests({ inboxRequests, carRequests, departments = [] 
             router.get(
                 window.location.pathname,
                 params,
-                { preserveState: true, preserveScroll: true, replace: true }
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onStart: () => setIsTableLoading(true),
+                    onFinish: () => setIsTableLoading(false),
+                }
             );
         }, 300);
 
@@ -167,6 +175,22 @@ export default function Requests({ inboxRequests, carRequests, departments = [] 
         });
     };
 
+    const handleDeleteCar = (requestId) => {
+        Swal.fire({
+            title: 'Delete Notice?',
+            text: 'Remove this closed corrective action notice from your view? The Focal Person will still keep their record.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc2626',
+            cancelButtonColor: '#6b7280',
+            confirmButtonText: 'Yes, Delete it!'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                router.delete(route('feedback_committee.requests.destroy', requestId), { preserveScroll: true });
+            }
+        });
+    };
+
     return (
         <SuperAdminLayout headerTitle="Requests & Approvals">
             <Head title="System Requests" />
@@ -267,7 +291,9 @@ export default function Requests({ inboxRequests, carRequests, departments = [] 
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-100">
-                                        {(!inboxData.data || inboxData.data.length === 0) ? (
+                                        {isTableLoading ? (
+                                            <RequestsTableRowsSkeleton tab="inbox" rows={6} />
+                                        ) : (!inboxData.data || inboxData.data.length === 0) ? (
                                             <tr>
                                                 <td colSpan="6" className="px-6 py-12 text-center text-gray-400">
                                                     <i className="fa-solid fa-inbox text-4xl mb-3 block text-gray-300"></i>
@@ -465,7 +491,9 @@ export default function Requests({ inboxRequests, carRequests, departments = [] 
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-gray-100">
-                                                {(!carData.data || carData.data.length === 0) ? (
+                                                {isTableLoading ? (
+                                                    <RequestsTableRowsSkeleton tab="car" rows={5} />
+                                                ) : (!carData.data || carData.data.length === 0) ? (
                                                     <tr>
                                                         <td colSpan="4" className="px-6 py-12 text-center text-gray-400">
                                                             <i className="fa-solid fa-clipboard-check text-3xl mb-3 block text-gray-300"></i>
@@ -534,9 +562,19 @@ export default function Requests({ inboxRequests, carRequests, departments = [] 
                                                                     </button>
                                                                 )}
                                                                 {car.status === 'Closed' && (
-                                                                    <span className="text-emerald-600 text-xs font-semibold">
-                                                                        <i className="fa-solid fa-circle-check mr-1"></i> Closed
-                                                                    </span>
+                                                                    <div className="inline-flex items-center justify-center gap-2">
+                                                                        <span className="text-emerald-600 text-xs font-semibold">
+                                                                            <i className="fa-solid fa-circle-check mr-1"></i> Closed
+                                                                        </span>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleDeleteCar(car.request_id)}
+                                                                            className="w-8 h-8 bg-gray-100 text-gray-500 hover:bg-red-500 hover:text-white rounded-lg inline-flex justify-center items-center transition border border-gray-200"
+                                                                            title="Delete Notice"
+                                                                        >
+                                                                            <i className="fa-solid fa-trash-can text-xs"></i>
+                                                                        </button>
+                                                                    </div>
                                                                 )}
                                                             </td>
                                                         </tr>

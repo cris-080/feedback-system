@@ -4,6 +4,7 @@ import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
+import { ArchivesTableRowsSkeleton } from '@/Components/Skeletons/ArchivesSkeleton';
 
 export default function Archives({ archivedForms, archivedDepartments, archivedAccounts, archivedReports, archivedFeedbacks = [], uniqueDepartments, filters }) {
     const { flash, auth } = usePage().props;
@@ -18,6 +19,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
     // Search & Filter State
     const [searchQuery, setSearchQuery] = useState(filters?.search || '');
     const [departmentFilter, setDepartmentFilter] = useState(filters?.department || '');
+    const [isTableLoading, setIsTableLoading] = useState(false);
     const isInitialRender = useRef(true);
     const hasActiveFilters = !!departmentFilter;
 
@@ -36,7 +38,13 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
             router.get(
                 window.location.pathname,
                 params,
-                { preserveState: true, preserveScroll: true, replace: true }
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onStart: () => setIsTableLoading(true),
+                    onFinish: () => setIsTableLoading(false),
+                }
             );
         }, 300);
 
@@ -63,6 +71,14 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
                 showConfirmButton: false,
                 toast: true,
                 position: 'top-end'
+            });
+        }
+        if (flash?.error) {
+            Swal.fire({
+                title: 'No Records Purged',
+                text: flash.error,
+                icon: 'info',
+                confirmButtonColor: '#1E6031',
             });
         }
     }, [flash]);
@@ -222,6 +238,25 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
         })
     };
 
+    const handlePurgeOldFeedback = () => {
+        Swal.fire({
+            title: 'Purge Feedback 5+ Years Old?',
+            text: 'This will permanently delete all archived feedback records submitted 5 or more years ago (including their answers and sentiment records). This action cannot be undone.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc2626',
+            cancelButtonColor: '#6b7280',
+            confirmButtonText: '<i class="fa-solid fa-trash-can"></i> Yes, Purge 5+ Yr Old Records',
+        }).then((result) => {
+            if (result.isConfirmed) {
+                router.delete(route(`${routePrefix}.feedbacks.purge-old`), {
+                    preserveScroll: true,
+                    replace: true,
+                });
+            }
+        });
+    };
+
     return (
         <SuperAdminLayout headerTitle="System Archives">
             <Head title="System Archives" />
@@ -300,10 +335,21 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
                                                     {dept}
                                                 </option>
                                             ))}
-                                        </select>
+                                       </select>
                                     </div>
                                 )}
                             </SearchFilter>
+
+                        {activeTab === 'feedbacks' && (
+                            <button
+                                type="button"
+                                onClick={handlePurgeOldFeedback}
+                                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-md font-semibold text-sm transition shadow-sm whitespace-nowrap w-full xl:w-auto flex items-center justify-center gap-2"
+                            >
+                                <i className="fa-solid fa-trash-can"></i>
+                                <span>Purge 5+ Yr Old Feedback</span>
+                            </button>
+                        )}
 
                     </div>
 
@@ -323,8 +369,10 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
                                             <th className="px-6 py-4 text-center font-semibold uppercase tracking-wider">Actions</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="bg-white divide-y divide-gray-200">
-                                        {formList.length === 0 ? (
+                                   <tbody className="bg-white divide-y divide-gray-200">
+                                        {isTableLoading ? (
+                                            <ArchivesTableRowsSkeleton tab="forms" rows={6} />
+                                        ) : formList.length === 0 ? (
                                             <tr>
                                                 <td colSpan="5" className="px-6 py-12 text-center text-gray-500">
                                                     <i className="fa-solid fa-box-open text-4xl mb-4 block text-gray-300"></i>
@@ -361,7 +409,9 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
                                         </tr>
                                     </thead>
                                     <tbody className="bg-white divide-y divide-gray-200">
-                                        {deptList.length === 0 ? (
+                                        {isTableLoading ? (
+                                            <ArchivesTableRowsSkeleton tab="departments" rows={6} />
+                                        ) : deptList.length === 0 ? (
                                             <tr>
                                                 <td colSpan="4" className="px-6 py-12 text-center text-gray-500">
                                                     <i className="fa-solid fa-building-circle-xmark text-4xl mb-4 block text-gray-300"></i>
@@ -397,8 +447,10 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
                                             <th className="px-6 py-4 text-center font-semibold uppercase tracking-wider">Actions</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="bg-white divide-y divide-gray-200">
-                                        {accountList.length === 0 ? (
+                                   <tbody className="bg-white divide-y divide-gray-200">
+                                        {isTableLoading ? (
+                                            <ArchivesTableRowsSkeleton tab="accounts" rows={6} />
+                                        ) : accountList.length === 0 ? (
                                             <tr>
                                                 <td colSpan="5" className="px-6 py-12 text-center text-gray-500">
                                                     <i className="fa-solid fa-user-xmark text-4xl mb-4 block text-gray-300"></i>
@@ -435,7 +487,9 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
                                         </tr>
                                     </thead>
                                     <tbody className="bg-white divide-y divide-gray-200">
-                                        {feedbackList.length === 0 ? (
+                                        {isTableLoading ? (
+                                            <ArchivesTableRowsSkeleton tab="feedbacks" rows={6} />
+                                        ) : feedbackList.length === 0 ? (
                                             <tr>
                                                 <td colSpan="4" className="px-6 py-12 text-center text-gray-500">
                                                     <i className="fa-solid fa-comment-slash text-4xl mb-4 block text-gray-300"></i>
@@ -477,8 +531,10 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
                                             <th className="px-6 py-4 text-center font-semibold uppercase tracking-wider">Actions</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="bg-white divide-y divide-gray-200">
-                                        {reportList.length === 0 ? (
+                                   <tbody className="bg-white divide-y divide-gray-200">
+                                        {isTableLoading ? (
+                                            <ArchivesTableRowsSkeleton tab="reports" rows={6} />
+                                        ) : reportList.length === 0 ? (
                                             <tr>
                                                 <td colSpan="5" className="px-6 py-12 text-center text-gray-500">
                                                     <i className="fa-solid fa-file-circle-xmark text-4xl mb-4 block text-gray-300"></i>

@@ -131,15 +131,38 @@ class RequestController extends Controller
         }
 
         // 4. Single Admin Request History Deletion / Cancellation
-        $adminReq = AdminRequest::where('admin_id', $userId)->findOrFail($id);
+       $adminReq = AdminRequest::where('request_id', $id)
+            ->where(function ($q) use ($userId, $deptId) {
+                $q->where('admin_id', $userId)
+                  ->orWhere(function ($sub) use ($deptId) {
+                      $sub->where('recipient', 'Focal Person')
+                          ->where('target_department_id', $deptId);
+                  });
+            })
+            ->firstOrFail();
 
+        // Scenario A: Clearing a Closed Compliance Notice (CAR) from FP view only
+        if ($adminReq->recipient === 'Focal Person' && (int) $adminReq->target_department_id === (int) $deptId) {
+            if ($adminReq->status !== 'Closed') {
+                return redirect()->back()->with('error', 'Only closed compliance notices can be deleted.');
+            }
+
+            $adminReq->is_cleared_by_focal = true;
+            $adminReq->is_notified_focal = true;
+            $adminReq->save();
+            AuditLog::logAction('Archived', 'Corrective Actions', "Cleared closed CAR from FP view (ID: {$id}).");
+
+            return redirect()->back()->with('success', 'Compliance notice deleted from your view.');
+        }
+
+        // Scenario B: Cancelling a pending outgoing request or clearing a resolved one from FP view only
         if ($adminReq->status === 'Pending') {
             $adminReq->delete();
             AuditLog::logAction('Deleted', 'Admin Requests', "Cancelled pending request sent to {$adminReq->recipient} (ID: {$id}).");
             return redirect()->back()->with('success', 'Pending request cancelled.');
         }
 
-        $adminReq->is_cleared_by_committee = true;
+        $adminReq->is_cleared_by_focal = true;
         $adminReq->save();
         AuditLog::logAction('Archived', 'Admin Requests', "Cleared resolved request from history (ID: {$id}).");
 

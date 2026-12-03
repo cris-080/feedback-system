@@ -5,10 +5,12 @@ import '@fontsource/figtree/500.css';
 import '@fontsource/figtree/600.css';
 import './bootstrap';
 
+
 import { createInertiaApp, router } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import Swal from 'sweetalert2';
+import NetworkStatusModal from './Components/NetworkStatusModal';
 
 const emptyFlash = {
     success: null,
@@ -84,9 +86,14 @@ createInertiaApp({
     setup({ el, App, props }) {
         const root = createRoot(el);
 
-        root.render(<App {...props} />);
+        root.render(
+            <>
+                <App {...props} />
+                <NetworkStatusModal />
+            </>
+        );
     },
     progress: {
-        color: '#4B5563',
+        color: '#FFD700',
     },
 });

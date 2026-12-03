@@ -5,10 +5,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Notifications\Notifiable;
 use App\Models\Department;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use PragmaRX\Google2FA\Google2FA;
+use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class Account extends Authenticatable
 {
@@ -31,6 +35,17 @@ class Account extends Authenticatable
         'department_id',
         'is_root',
         'is_active'
+    ];
+
+    protected $hidden = [
+        'password_hash',
+        'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+    ];
+
+    protected $casts = [
+        'two_factor_confirmed_at' => 'datetime',
     ];
 
     // --- RELATIONSHIPS ---
@@ -242,6 +257,147 @@ class Account extends Authenticatable
         return static::where('department_id', $departmentId)
             ->where('role', 'Focal Person')
             ->first();
+    }
+
+
+
+    // --- TWO-FACTOR AUTHENTICATION (GOOGLE AUTHENTICATOR) ---
+
+    public function requiresTwoFactor(): bool
+    {
+        $role = strtolower(trim($this->role ?? ''));
+        return in_array($role, ['superadmin', 'feedback committee', 'feedbackcommittee'], true);
+    }
+
+    public function hasTwoFactorEnabled(): bool
+    {
+        return !empty($this->two_factor_secret) && !empty($this->two_factor_confirmed_at);
+    }
+
+    public function getDecryptedTwoFactorSecret(): ?string
+    {
+        if (empty($this->two_factor_secret)) {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($this->two_factor_secret);
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    public function generateTwoFactorSecret(): string
+    {
+        $google2fa = new Google2FA();
+        $secret = $google2fa->generateSecretKey();
+
+        $this->two_factor_secret = Crypt::encryptString($secret);
+        $this->two_factor_recovery_codes = null;
+        $this->two_factor_confirmed_at = null;
+        $this->save();
+
+        return $secret;
+    }
+
+    public function getTwoFactorQrCodeSvg(?string $plainSecret = null): ?string
+    {
+        $secret = $plainSecret ?? $this->getDecryptedTwoFactorSecret();
+        if (empty($secret)) {
+            return null;
+        }
+
+        $google2fa = new Google2FA();
+        $otpauthUrl = $google2fa->getQRCodeUrl(
+            'SieL Feedback (CLSU)',
+            $this->email,
+            $secret
+        );
+
+        return (string) QrCode::format('svg')
+            ->size(200)
+            ->margin(1)
+            ->generate($otpauthUrl);
+    }
+
+    public function verifyTwoFactorCode(string $code): bool
+    {
+        $secret = $this->getDecryptedTwoFactorSecret();
+        $cleanCode = preg_replace('/\D/', '', $code);
+
+        if (empty($secret) || strlen($cleanCode) !== 6) {
+            return false;
+        }
+
+        $google2fa = new Google2FA();
+        return (bool) $google2fa->verifyKey($secret, $cleanCode, 1);
+    }
+
+    public function generateRecoveryCodes(int $count = 8): array
+    {
+        $plainCodes = [];
+        $hashedCodes = [];
+
+        for ($i = 0; $i < $count; $i++) {
+            $code = Str::upper(Str::random(4)) . '-' . Str::upper(Str::random(4));
+            $plainCodes[] = $code;
+            $hashedCodes[] = Hash::make($code);
+        }
+
+        $this->two_factor_recovery_codes = json_encode($hashedCodes);
+        $this->save();
+
+        return $plainCodes;
+    }
+
+    public function confirmTwoFactor(string $code): ?array
+    {
+        if (!$this->verifyTwoFactorCode($code)) {
+            return null;
+        }
+
+        $this->two_factor_confirmed_at = now();
+        $this->save();
+
+        return $this->generateRecoveryCodes(8);
+    }
+
+    public function consumeRecoveryCode(string $inputCode): bool
+    {
+        $normalized = strtoupper(trim($inputCode));
+        if ($normalized === '' || empty($this->two_factor_recovery_codes)) {
+            return false;
+        }
+
+        $hashedCodes = json_decode($this->two_factor_recovery_codes, true);
+        if (!is_array($hashedCodes)) {
+            return false;
+        }
+
+        foreach ($hashedCodes as $index => $hashed) {
+            if (Hash::check($normalized, $hashed)) {
+                unset($hashedCodes[$index]);
+                $this->two_factor_recovery_codes = json_encode(array_values($hashedCodes));
+                $this->save();
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function getRemainingRecoveryCodesCount(): int
+    {
+        $hashedCodes = json_decode($this->two_factor_recovery_codes ?? '[]', true);
+        return is_array($hashedCodes) ? count($hashedCodes) : 0;
+    }
+
+    public function resetTwoFactor(): void
+    {
+        $this->two_factor_secret = null;
+        $this->two_factor_recovery_codes = null;
+        $this->two_factor_confirmed_at = null;
+        $this->save();
     }
 
     /**

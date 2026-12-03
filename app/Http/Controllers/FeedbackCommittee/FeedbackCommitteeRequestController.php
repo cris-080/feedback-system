@@ -188,18 +188,31 @@ class FeedbackCommitteeRequestController extends Controller
         }
 
         // Scenario 1: FC is cancelling a pending CAR issued to a Focal Person
-        if ($adminReq->recipient === 'Focal Person' && $adminReq->admin_id === auth()->id()) {
+        if ($adminReq->recipient === 'Focal Person') {
             if ($adminReq->status === 'Pending') {
+                if ((int) $adminReq->admin_id !== (int) auth()->id()) {
+                    return back()->with('error', 'Only the issuer can cancel a pending notice.');
+                }
                 $adminReq->delete();
                 AuditLog::logAction('Deleted', 'Corrective Actions', "Cancelled pending CAR (ID: {$id}).");
                 return back()->with('success', 'Pending corrective action notice cancelled.');
             }
-            return back()->with('error', 'Cannot cancel a processed notice.');
+
+            if ($adminReq->status === 'Closed') {
+                $adminReq->is_cleared_by_committee = true;
+                $adminReq->is_notified_committee = true;
+                $adminReq->save();
+                AuditLog::logAction('Archived', 'Corrective Actions', "Cleared closed CAR from FC view (ID: {$id}).");
+                return back()->with('success', 'Corrective action notice deleted from your view.');
+            }
+
+            return back()->with('error', 'Only closed notices can be deleted or pending notices cancelled.');
         }
 
-        // Scenario 2: FC is clearing a resolved Focal Person request from their Inbox
+        // Scenario 2: FC is clearing a resolved Focal Person request from their Inbox only
         if ($adminReq->recipient === 'Feedback Committee') {
             $adminReq->is_cleared_by_committee = true;
+            $adminReq->is_notified_committee = true;
             $adminReq->save();
             AuditLog::logAction('Archived', 'Admin Requests', "Cleared resolved request from inbox (ID: {$id}).");
             return back()->with('success', 'Record cleared from your inbox.');

@@ -18,7 +18,7 @@ class StoreAccountRequest extends FormRequest
             'firstname'     => ['required', 'string', 'max:255'],
             'lastname'      => ['required', 'string', 'max:255'],
             'username'      => ['required', 'string', 'max:255', 'unique:account,username'],
-            'email'         => ['required', 'email', 'max:255', 'unique:account,email'],
+            'email'         => ['required', 'email:rfc,dns', 'max:255', 'unique:account,email'],
             'password'      => ['required', 'string', 'min:8'],
             'role'          => ['required', 'string', 'in:Focal Person,Feedback Committee,SuperAdmin'],
             'department_id' => ['nullable', 'integer', 'exists:department,department_id'],

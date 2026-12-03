@@ -4,6 +4,7 @@ import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
+import { DepartmentsTableRowsSkeleton } from '@/Components/Skeletons/DepartmentsSkeleton';  
 
 export default function Departments({ departments, filters, isSuperAdmin }) {
    const { flash, auth } = usePage().props;
@@ -18,6 +19,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
     // --- SERVER-SIDE SEARCH STATE ---
     const [searchQuery, setSearchQuery] = useState(filters?.search || '');
     const [statusFilter, setStatusFilter] = useState(filters?.status || 'all');
+    const [isTableLoading, setIsTableLoading] = useState(false);
     const isInitialRender = useRef(true);
 
     // --- NEW: ACCORDION EXPANSION STATE ---
@@ -37,7 +39,13 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
             router.get(
                 route(`${routePrefix}.departments.index`),
                 queryParams,
-                { preserveState: true, preserveScroll: true, replace: true }
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onStart: () => setIsTableLoading(true),
+                    onFinish: () => setIsTableLoading(false),
+                }
             );
         }, 300);
 
@@ -433,7 +441,9 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white divide-y divide-gray-200">
-                                    {deptList.length === 0 ? (
+                                    {isTableLoading ? (
+                                        <DepartmentsTableRowsSkeleton rows={6} showActions={canManage} />
+                                    ) : deptList.length === 0 ? (
                                         <tr>
                                             <td colSpan="6" className="px-4 py-12 text-center text-gray-500">
                                                 <i className="fa-solid fa-filter-circle-xmark text-4xl mb-4 block text-gray-300"></i>

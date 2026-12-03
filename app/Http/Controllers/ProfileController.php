@@ -18,9 +18,22 @@ class ProfileController extends Controller
      */
     public function edit(Request $request): Response
     {
+        $user = $request->user();
+        $isEnabled = $user->hasTwoFactorEnabled();
+        $isPending = !$isEnabled && !empty($user->two_factor_secret);
+
         return Inertia::render('Profile/Edit', [
-            'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
+            'mustVerifyEmail' => $user instanceof MustVerifyEmail,
             'status' => session('status'),
+            'twoFactor' => [
+                'enabled' => $isEnabled,
+                'pending' => $isPending,
+                'required' => $user->requiresTwoFactor(),
+                'qrCodeSvg' => $isPending ? $user->getTwoFactorQrCodeSvg() : null,
+                'secretKey' => $isPending ? $user->getDecryptedTwoFactorSecret() : null,
+                'remainingRecoveryCodes' => $isEnabled ? $user->getRemainingRecoveryCodesCount() : 0,
+                'recoveryCodes' => session('two_factor_recovery_codes'),
+            ],
         ]);
     }
 

@@ -4,6 +4,7 @@ import Swal from 'sweetalert2';
 import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
+import { FeedbackTableRowsSkeleton } from '@/Components/Skeletons/FeedbackSkeleton';
 
 export default function Feedback({ feedbacks, isSuperAdmin, isFeedbackCommittee = false, uniqueDepartments = [] }) {
     // --- MODAL STATE ---
@@ -27,6 +28,7 @@ export default function Feedback({ feedbacks, isSuperAdmin, isFeedbackCommittee 
     const [sentimentFilter, setSentimentFilter] = useState(queryParams.get('sentiment') || '');
     const [presetFilter, setPresetFilter] = useState(queryParams.get('preset') || '');
     const [departmentFilter, setDepartmentFilter] = useState(queryParams.get('department') || '');
+    const [isTableLoading, setIsTableLoading] = useState(false);
     const isInitialRender = useRef(true);
     const hasActiveFilters = Boolean(sentimentFilter || departmentFilter);
 
@@ -51,8 +53,12 @@ export default function Feedback({ feedbacks, isSuperAdmin, isFeedbackCommittee 
             if (presetFilter) params.preset = presetFilter;
             if (departmentFilter) params.department = departmentFilter;
 
-            router.get(window.location.pathname, params, { 
-                preserveState: true, preserveScroll: true, replace: true 
+           router.get(window.location.pathname, params, { 
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onStart: () => setIsTableLoading(true),
+                onFinish: () => setIsTableLoading(false),
             });
         }, 300);
         return () => clearTimeout(timeout);
@@ -400,7 +406,12 @@ export default function Feedback({ feedbacks, isSuperAdmin, isFeedbackCommittee 
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
-                                    {feedbacks?.data?.length > 0 ? (
+                                    {isTableLoading ? (
+                                        <FeedbackTableRowsSkeleton
+                                            rows={6}
+                                            showArchiveAction={isSuperAdmin || isFeedbackCommittee}
+                                        />
+                                    ) : feedbacks?.data?.length > 0 ? (
                                         feedbacks.data.map((item) => {
                                             const hasHarassment = hasHarassmentReported(item.answers);
                                             const rowClasses = hasHarassment 

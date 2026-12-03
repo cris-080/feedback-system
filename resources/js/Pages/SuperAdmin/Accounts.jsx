@@ -4,6 +4,7 @@ import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
+import { AccountsTableRowsSkeleton } from '@/Components/Skeletons/AccountsSkeleton';
 
 export default function Accounts({ accounts, departments, roles, filters }) {
     const { flash, auth } = usePage().props;
@@ -18,6 +19,7 @@ export default function Accounts({ accounts, departments, roles, filters }) {
     const [searchQuery, setSearchQuery] = useState(filters?.search || '');
     const [roleFilter, setRoleFilter] = useState(filters?.role || '');
     const [departmentFilter, setDepartmentFilter] = useState(filters?.department || '');
+    const [isTableLoading, setIsTableLoading] = useState(false);
 
     const isInitialRender = useRef(true);
 
@@ -36,7 +38,13 @@ export default function Accounts({ accounts, departments, roles, filters }) {
             router.get(
                 route(`${routePrefix}.users.index`),
                 queryParams,
-                { preserveState: true, preserveScroll: true, replace: true }
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onStart: () => setIsTableLoading(true),
+                    onFinish: () => setIsTableLoading(false),
+                }
             );
         }, 300);
 
@@ -304,6 +312,26 @@ export default function Accounts({ accounts, departments, roles, filters }) {
             }
         });
     };
+
+    // 4. RESET TWO-FACTOR AUTHENTICATION (SUPERADMIN ONLY)
+    const handleResetTwoFactor = (userId, userName) => {
+        Swal.fire({
+            title: 'Reset Google Authenticator (2FA)?',
+            text: `Confirm you have verified ${userName}'s identity. This will clear their Google Authenticator key and recovery codes so they can re-enroll on next login.`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#7c3aed',
+            cancelButtonColor: '#6b7280',
+            confirmButtonText: '<i class="fa-solid fa-shield-halved"></i> Yes, Reset 2FA',
+        }).then((result) => {
+            if (result.isConfirmed) {
+                router.post(route('superadmin.users.reset-2fa', userId), {}, {
+                    preserveScroll: true,
+                });
+            }
+        });
+    };
+
     const hasActiveFilters = Boolean(roleFilter || departmentFilter);
 
     return (
@@ -411,7 +439,9 @@ export default function Accounts({ accounts, departments, roles, filters }) {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-200">
-                                       {accounts.data.length === 0 ? (
+                                       {isTableLoading ? (
+                                            <AccountsTableRowsSkeleton rows={6} />
+                                        ) : accounts.data.length === 0 ? (
                                             <tr>
                                                 <td colSpan="7" className="px-6 py-12 text-center text-gray-500"> {/* Changed 6 to 7 */}
                                                     <i className="fa-solid fa-filter-circle-xmark text-4xl mb-4 block text-gray-300"></i>
@@ -444,14 +474,21 @@ export default function Accounts({ accounts, departments, roles, filters }) {
                                                             {acc.department_name || (acc.role !== 'Focal Person' ? 'System Wide' : 'Unassigned')}
                                                         </td>
                                                         
-                                                        <td className="px-4 py-4">
-                                                            <span className={`px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider rounded-full whitespace-nowrap ${
-                                                                acc.status === 'Suspended' 
-                                                                    ? 'bg-red-100 text-red-700 border border-red-200' 
-                                                                    : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
-                                                            }`}>
-                                                                {acc.status === 'Suspended' ? 'Suspended' : 'Active'}
-                                                            </span>
+                                                       <td className="px-4 py-4">
+                                                            <div className="flex flex-wrap items-center gap-1">
+                                                                <span className={`px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider rounded-full whitespace-nowrap ${
+                                                                    acc.status === 'Suspended' 
+                                                                        ? 'bg-red-100 text-red-700 border border-red-200' 
+                                                                        : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                                                                }`}>
+                                                                    {acc.status === 'Suspended' ? 'Suspended' : 'Active'}
+                                                                </span>
+                                                                {acc.two_factor_confirmed_at && (
+                                                                    <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-purple-100 text-purple-700 border border-purple-200 whitespace-nowrap" title="Google Authenticator Enabled">
+                                                                        <i className="fa-solid fa-shield-halved mr-1"></i>2FA
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                         </td>
 
                                                         {/* UPDATED ACTIONS COLUMN (Allows stacking) */}
@@ -465,6 +502,11 @@ export default function Accounts({ accounts, departments, roles, filters }) {
                                                                     <i className="fa-solid fa-key"></i>
                                                                 </button>
 
+                                                                {rawRole === 'superadmin' && acc.two_factor_confirmed_at && (
+                                                                    <button onClick={() => handleResetTwoFactor(userId, fullName)} className="w-8 h-8 flex-shrink-0 bg-purple-100 text-purple-600 hover:bg-purple-600 hover:text-white rounded flex justify-center items-center transition tooltip" title="Reset Google Authenticator (2FA)">
+                                                                        <i className="fa-solid fa-shield-halved"></i>
+                                                                    </button>
+                                                                )}
                                                                 <button onClick={() => handleSuspend(userId, fullName, acc.status)} className={`w-8 h-8 flex-shrink-0 rounded flex justify-center items-center transition tooltip ${acc.status === 'Suspended' ? 'bg-emerald-100 text-emerald-600 hover:bg-emerald-600 hover:text-white' : 'bg-amber-100 text-amber-600 hover:bg-amber-500 hover:text-white'}`} title={acc.status === 'Suspended' ? "Restore Access" : "Suspend Access"}>
                                                                     <i className={`fa-solid ${acc.status === 'Suspended' ? 'fa-unlock' : 'fa-ban'}`}></i>
                                                                 </button>

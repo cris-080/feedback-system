@@ -1,10 +1,36 @@
+import { useEffect } from 'react';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import Swal from 'sweetalert2';
+import TwoFactorAuthenticationForm from './Partials/TwoFactorAuthenticationForm';
 
-export default function Edit() {
-    const { auth } = usePage().props;
+export default function Edit({ mustVerifyEmail, status, twoFactor }) {
+    const { auth, flash } = usePage().props;
     const user = auth.user;
+
+    useEffect(() => {
+        if (flash?.success) {
+            Swal.fire({
+                title: 'Success!',
+                text: flash.success,
+                icon: 'success',
+                toast: true,
+                position: 'top-end',
+                timer: 3500,
+                timerProgressBar: true,
+                showConfirmButton: false,
+                iconColor: '#009639',
+            });
+        }
+        if (flash?.error) {
+            Swal.fire({
+                title: 'Action Denied',
+                text: flash.error,
+                icon: 'error',
+                confirmButtonColor: '#dc2626',
+            });
+        }
+    }, [flash]);
 
     // --- 1. Profile Information Form ---
     const { 
@@ -205,6 +231,11 @@ export default function Edit() {
                             </button>
                         </div>
                     </form>
+                </div>
+
+                {/* Two-Factor Authentication Section */}
+                <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+                    <TwoFactorAuthenticationForm twoFactor={twoFactor} className="max-w-2xl" />
                 </div>
 
             </div>

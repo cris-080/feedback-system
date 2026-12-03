@@ -5,8 +5,8 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
         <title inertia>{{ config('app.name', 'Laravel') }}</title>
-
-
+        <link rel="icon" type="image/jpeg" href="{{ asset('images/logo.png') }}?v=1">
+    <link rel="apple-touch-icon" href="{{ asset('images/logo.png') }}?v=1">
         <!-- Scripts -->
         @auth
             @routes('admin')

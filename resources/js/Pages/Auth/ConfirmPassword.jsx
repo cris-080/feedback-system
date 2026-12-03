@@ -1,14 +1,24 @@
+import { useState, useEffect } from 'react';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
 import GuestLayout from '@/Layouts/GuestLayout';
 import { Head, useForm } from '@inertiajs/react';
+import ConfirmPasswordSkeleton from '@/Components/Skeletons/ConfirmPasswordSkeleton';
 
 export default function ConfirmPassword() {
+    const [isLoading, setIsLoading] = useState(true);
+
     const { data, setData, post, processing, errors, reset } = useForm({
         password: '',
     });
+
+    useEffect(() => {
+        if (!isLoading) return;
+        const timer = setTimeout(() => setIsLoading(false), 450);
+        return () => clearTimeout(timer);
+    }, [isLoading]);
 
     const submit = (e) => {
         e.preventDefault();
@@ -17,6 +27,10 @@ export default function ConfirmPassword() {
             onFinish: () => reset('password'),
         });
     };
+
+    if (isLoading) {
+        return <ConfirmPasswordSkeleton />;
+    }
 
     return (
         <GuestLayout>
@@ -50,6 +64,10 @@ export default function ConfirmPassword() {
                     </PrimaryButton>
                 </div>
             </form>
+
+            <div className="mt-5 pt-3 border-t border-gray-100 flex items-center justify-end text-[11px] text-gray-400">
+                <span>&copy; {new Date().getFullYear()} SieL Feedback &bull; CLSU</span>
+            </div>
         </GuestLayout>
     );
 }

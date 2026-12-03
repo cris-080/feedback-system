@@ -1,16 +1,24 @@
-import { useState } from 'react';
+
+import { useState, useEffect } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { useEffect } from 'react';
 import Swal from 'sweetalert2';
+import LoginSkeleton from '@/Components/Skeletons/LoginSkeleton';
 
 export default function Login({ status, canResetPassword }) {
     const [showPassword, setShowPassword] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
 
    const { data, setData, post, processing, errors, reset } = useForm({
-        email: '',
+        login: '',
         password: '',
         remember: false,
     });
+
+    useEffect(() => {
+        if (!isLoading) return;
+        const timer = setTimeout(() => setIsLoading(false), 450);
+        return () => clearTimeout(timer);
+    }, [isLoading]);
 
     // Clean URL after 1.5s delay so the logout notification triggers first
     useEffect(() => {
@@ -50,12 +58,16 @@ export default function Login({ status, canResetPassword }) {
         }
     }, []);
 
-    const submit = (e) => {
+   const submit = (e) => {
         e.preventDefault();
+
+        sessionStorage.setItem('show_post_login_skeleton', '1');
 
         post(route('login'), {
             onFinish: () => reset('password'),
             onError: (err) => {
+                sessionStorage.removeItem('show_post_login_skeleton');
+
                 // Instantly catch the error every single time the form fails
                 if (err.email && err.email.includes('suspended')) {
                     Swal.fire({
@@ -70,9 +82,13 @@ export default function Login({ status, canResetPassword }) {
         });
     };
 
+    if (isLoading) {
+        return <LoginSkeleton />;
+    }
+
     return (
         <div className="min-h-screen w-screen flex flex-col lg:flex-row font-sans overflow-x-hidden bg-white">
-            <Head title="Log In - SieL Feedback" />
+            <Head title="Log In" />
 
             {/* Left Panel: Full-height Institutional Brand & Showcase */}
             <div className="w-full lg:w-1/2 min-h-[360px] lg:min-h-screen bg-gradient-to-br from-[#1E6031] via-[#1b552c] to-[#0f381c] p-8 sm:p-12 lg:p-16 text-white flex flex-col justify-between relative overflow-hidden">
@@ -126,9 +142,9 @@ export default function Login({ status, canResetPassword }) {
                 </div>
             </div>
 
-            {/* Right Panel: Full-height Clean Form */}
-            <div className="w-full lg:w-1/2 min-h-[calc(100vh-360px)] lg:min-h-screen flex items-center justify-center p-8 sm:p-12 lg:p-20 bg-gray-50/50">
-                <div className="w-full max-w-md space-y-8">
+           {/* Right Panel: Full-height Clean Form */}
+            <div className="w-full lg:w-1/2 min-h-[calc(100vh-360px)] lg:min-h-screen flex flex-col justify-between p-8 sm:p-12 lg:p-16 bg-gray-50/50">
+                <div className="w-full max-w-md mx-auto my-auto py-8 space-y-8">
                     <div>
                         <span className="inline-flex items-center gap-1.5 text-xs font-black tracking-wide text-[#1E6031] uppercase mb-1.5">
                             <i className="fa-solid fa-shield-halved text-[#009639]"></i>
@@ -258,11 +274,11 @@ export default function Login({ status, canResetPassword }) {
                         </div>
                     </form>
 
-                    {/* Policy Notice */}
-                    <div className="pt-8 border-t border-gray-200 flex items-start gap-3 text-xs text-gray-500 leading-relaxed">
-                        
-                        
                     </div>
+
+                {/* Right Panel Footer */}
+                <div className="w-full pt-6 border-t border-gray-200 text-xs text-gray-400 flex items-center justify-center text-center">
+                    <span>&copy; {new Date().getFullYear()} SieL Feedback &bull; Central Luzon State University</span>
                 </div>
             </div>
         </div>

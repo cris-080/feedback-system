@@ -3,7 +3,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import Pagination from '@/Components/Pagination';
 import Swal from 'sweetalert2';
-
+import { AuditLogsTableRowsSkeleton } from '@/Components/Skeletons/AuditLogsSkeleton';
 export default function AuditLogs({ logs, modules = [], filters = {} }) {
     const { auth } = usePage().props;
     const rawRole = auth?.user?.role?.toLowerCase()?.trim() || '';
@@ -14,6 +14,7 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
     const [dateFrom, setDateFrom] = useState(filters.date_from || '');
     const [dateTo, setDateTo] = useState(filters.date_to || '');
     const [selectedLog, setSelectedLog] = useState(null);
+    const [isTableLoading, setIsTableLoading] = useState(false);
 
     const isInitialRender = useRef(true);
 
@@ -31,10 +32,16 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
             if (dateFrom) params.date_from = dateFrom;
             if (dateTo) params.date_to = dateTo;
 
-            router.get(
+           router.get(
                 route(`${routePrefix}.audit-logs.index`),
                 params,
-                { preserveState: true, preserveScroll: true, replace: true }
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onStart: () => setIsTableLoading(true),
+                    onFinish: () => setIsTableLoading(false),
+                }
             );
         }, 350);
 
@@ -277,8 +284,10 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
                                         <th className="w-20 px-5 py-3.5 text-right font-semibold uppercase tracking-wider text-[11px]">Inspect</th>
                                     </tr>
                                 </thead>
-                                <tbody className="bg-white divide-y divide-gray-100">
-                                    {logs.data.length === 0 ? (
+                              <tbody className="bg-white divide-y divide-gray-100">
+                                    {isTableLoading ? (
+                                        <AuditLogsTableRowsSkeleton rows={7} />
+                                    ) : logs.data.length === 0 ? (
                                         <tr>
                                             <td colSpan="6" className="px-6 py-16 text-center">
                                                 <div className="w-14 h-14 bg-gray-50 text-gray-300 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-gray-100 text-2xl">
