@@ -21,6 +21,23 @@ class FormBuilderController extends Controller
         return in_array($role, ['feedback committee', 'feedbackcommittee']) ? 'feedback_committee' : 'superadmin';
     }
 
+    private function formatFormTitle(string $formType, ?int $departmentId): string
+    {
+        $baseTitle = $formType === 'CC' ? "CITIZEN'S CHARTER FEEDBACK FORM" : "FEEDBACK FORM";
+
+        if (!$departmentId) {
+            return $baseTitle;
+        }
+
+        $departmentName = trim((string) Department::where('department_id', $departmentId)->value('department_name'));
+
+        if ($departmentName === '' || strtolower($departmentName) === 'general') {
+            return $baseTitle;
+        }
+
+        return mb_strtoupper($departmentName, 'UTF-8') . ' ' . $baseTitle;
+    }
+
     /**
      * Display the Form Builder UI and pass required data to React.
      */
@@ -81,6 +98,8 @@ class FormBuilderController extends Controller
             return back()->with('error', "Action Denied: This department already has an Active {$validated['form_type']} form. You must archive it before publishing a new one.");
         }
 
+        $validated['title'] = $this->formatFormTitle($validated['form_type'], $departmentId);
+
         // Delegate Database Transaction to the Model
         Form::storeDynamicForm($validated);
 
@@ -140,6 +159,8 @@ class FormBuilderController extends Controller
         if ($conflictExists) {
             return back()->with('error', "Action Denied: This department already has an Active {$validated['form_type']} form. You must archive the old one before publishing this draft.");
         }
+
+        $validated['title'] = $this->formatFormTitle($validated['form_type'], $departmentId);
 
         // Delegate Versioning Logic to the Model
         Form::createNewFormVersion($id, $validated);

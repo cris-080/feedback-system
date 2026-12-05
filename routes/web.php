@@ -50,6 +50,4 @@ Route::middleware(['auth', SuperAdminMiddleware::class])->group(function () {
     require __DIR__.'/web/feedbackcommittee.php';
 });
 
-Schedule::command('app:rotate-daily-pins')->daily();
-
 require __DIR__.'/auth.php';

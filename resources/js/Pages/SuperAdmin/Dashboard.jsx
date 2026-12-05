@@ -173,7 +173,7 @@ export default function Dashboard({ metrics, recentAccounts, recentForms, isSupe
             // 1. Find the last day in the timeline that actually has recorded feedback
             let lastActiveIndex = trendData.length - 1;
             for (let i = trendData.length - 1; i >= 0; i--) {
-                if (trendData[i].Positive > 0 || trendData[i].Neutral > 0 || trendData[i].Negative > 0) {
+                if (trendData[i].Positive > 0 || trendData[i].Neutral > 0 || trendData[i].Mixed > 0 || trendData[i].Negative > 0) {
                     lastActiveIndex = i;
                     break;
                 }
@@ -517,7 +517,7 @@ export default function Dashboard({ metrics, recentAccounts, recentForms, isSupe
 
                                         <div className="flex flex-wrap items-center gap-2.5">
                                             {/* Sentiment Totals Pill */}
-                                            <div className="flex items-center gap-2 sm:gap-3 bg-gray-50/80 px-3 py-1.5 rounded-lg border border-gray-200/60 text-xs">
+                                            <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-gray-50/80 px-3 py-1.5 rounded-lg border border-gray-200/60 text-xs">
                                                 <span className="flex items-center gap-1.5 font-medium text-emerald-700">
                                                     <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
                                                     Positive: {filteredTrendData.reduce((acc, curr) => acc + (Number(curr.Positive) || 0), 0)}
@@ -528,12 +528,16 @@ export default function Dashboard({ metrics, recentAccounts, recentForms, isSupe
                                                     Neutral: {filteredTrendData.reduce((acc, curr) => acc + (Number(curr.Neutral) || 0), 0)}
                                                 </span>
                                                 <span className="text-gray-300">|</span>
+                                                <span className="flex items-center gap-1.5 font-medium text-purple-700">
+                                                    <span className="w-2 h-2 rounded-full bg-purple-500"></span>
+                                                    Mixed: {filteredTrendData.reduce((acc, curr) => acc + (Number(curr.Mixed) || 0), 0)}
+                                                </span>
+                                                <span className="text-gray-300">|</span>
                                                 <span className="flex items-center gap-1.5 font-medium text-rose-700">
                                                     <span className="w-2 h-2 rounded-full bg-rose-500"></span>
                                                     Negative: {filteredTrendData.reduce((acc, curr) => acc + (Number(curr.Negative) || 0), 0)}
                                                 </span>
                                             </div>
-                                            
                                             {/* 7D / 30D / 90D Filter Tabs */}
                                             {showLocalTabs && (
                                                 <div className="flex items-center bg-gray-100/90 p-1 rounded-lg border border-gray-200/60 shadow-inner">
@@ -596,8 +600,9 @@ export default function Dashboard({ metrics, recentAccounts, recentForms, isSupe
                                                     return null;
                                                 }} />
                                                 <Legend verticalAlign="bottom" height={28} iconType="circle" iconSize={8} wrapperStyle={{ paddingTop: '8px', fontSize: '11px', fontWeight: 500, color: '#475569' }} />
-                                                <Line type="monotone" dataKey="Positive" name="Positive" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3.5, fill: '#ffffff', stroke: '#10b981', strokeWidth: 2 }} activeDot={{ r: 5.5, fill: '#10b981', stroke: '#ffffff', strokeWidth: 2 }} />
+                                               <Line type="monotone" dataKey="Positive" name="Positive" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3.5, fill: '#ffffff', stroke: '#10b981', strokeWidth: 2 }} activeDot={{ r: 5.5, fill: '#10b981', stroke: '#ffffff', strokeWidth: 2 }} />
                                                 <Line type="monotone" dataKey="Neutral" name="Neutral" stroke="#f59e0b" strokeWidth={2.5} dot={{ r: 3.5, fill: '#ffffff', stroke: '#f59e0b', strokeWidth: 2 }} activeDot={{ r: 5.5, fill: '#f59e0b', stroke: '#ffffff', strokeWidth: 2 }} />
+                                                <Line type="monotone" dataKey="Mixed" name="Mixed" stroke="#8b5cf6" strokeWidth={2.5} dot={{ r: 3.5, fill: '#ffffff', stroke: '#8b5cf6', strokeWidth: 2 }} activeDot={{ r: 5.5, fill: '#8b5cf6', stroke: '#ffffff', strokeWidth: 2 }} />
                                                 <Line type="monotone" dataKey="Negative" name="Negative" stroke="#f43f5e" strokeWidth={2.5} dot={{ r: 3.5, fill: '#ffffff', stroke: '#f43f5e', strokeWidth: 2 }} activeDot={{ r: 5.5, fill: '#f43f5e', stroke: '#ffffff', strokeWidth: 2 }} />
                                             </LineChart>
                                         </ResponsiveContainer>
@@ -675,7 +680,7 @@ export default function Dashboard({ metrics, recentAccounts, recentForms, isSupe
                                 </div>
 
                                 <p className="text-[11px] text-gray-400 mt-4 border-t border-gray-100 pt-3 flex items-center justify-between">
-                                    <span>Filtered from {complaintTab === 'complaints' ? 'Negative remarks' : 'Harassment reports'}</span>
+                                    <span>Filtered from {complaintTab === 'complaints' ? 'Negative & Mixed remarks' : 'Harassment reports'}</span>
                                     <i className="fa-solid fa-shield-halved text-gray-300"></i>
                                 </p>
                             </div>

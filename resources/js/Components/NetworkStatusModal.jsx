@@ -10,8 +10,12 @@ export default function NetworkStatusModal() {
     );
     const [dismissedSlow, setDismissedSlow] = useState(false);
     const [isRetrying, setIsRetrying] = useState(false);
+    const [isSuppressed, setIsSuppressed] = useState(() =>
+        typeof window !== 'undefined' && Boolean(window.__suppressNetworkStatusModal)
+    );
 
     const statusRef = useRef(status);
+    const isSuppressedRef = useRef(isSuppressed);
     const slowTimerRef = useRef(null);
     const activeRequestsRef = useRef(0);
 
@@ -19,8 +23,31 @@ export default function NetworkStatusModal() {
         statusRef.current = status;
     }, [status]);
 
+    useEffect(() => {
+        isSuppressedRef.current = isSuppressed;
+    }, [isSuppressed]);
+
+    useEffect(() => {
+        const handleVisibilityToggle = (event) => {
+            const suppressed = Boolean(event.detail?.suppressed);
+            setIsSuppressed(suppressed);
+
+            if (!suppressed && navigator.onLine !== false && statusRef.current === 'slow') {
+                setStatus('online');
+                setDismissedSlow(false);
+            }
+        };
+
+        setIsSuppressed(Boolean(window.__suppressNetworkStatusModal));
+        window.addEventListener('network-modal:visibility', handleVisibilityToggle);
+
+        return () => {
+            window.removeEventListener('network-modal:visibility', handleVisibilityToggle);
+        };
+    }, []);
+
     const showRestoredToast = () => {
-        if (Swal.isVisible()) return;
+        if (isSuppressedRef.current || Swal.isVisible()) return;
         Swal.fire({
             toast: true,
             position: 'top-end',
@@ -169,7 +196,7 @@ export default function NetworkStatusModal() {
         }
     };
 
-    if (status === 'online' || (status === 'slow' && dismissedSlow)) {
+    if (isSuppressed || status === 'online' || (status === 'slow' && dismissedSlow)) {
         return null;
     }
 

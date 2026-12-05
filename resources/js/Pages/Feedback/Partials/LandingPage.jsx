@@ -17,6 +17,35 @@ export default function LandingPage({ form, departmentName, onStart, qrData }) {
         }
     }, [qrData]);
 
+    const isKioskLanding = Boolean(qrData);
+
+    useEffect(() => {
+        if (!isKioskLanding) return;
+
+        window.__suppressNetworkStatusModal = true;
+        window.dispatchEvent(new CustomEvent('network-modal:visibility', { detail: { suppressed: true } }));
+
+        return () => {
+            window.__suppressNetworkStatusModal = false;
+            window.dispatchEvent(new CustomEvent('network-modal:visibility', { detail: { suppressed: false } }));
+        };
+    }, [isKioskLanding]);
+
+    const displayTitle = (() => {
+        const baseTitle = (form?.title || 'FEEDBACK FORM').trim();
+        const dept = (departmentName || '').trim();
+
+        if (!dept || dept.toLowerCase() === 'general') {
+            return baseTitle;
+        }
+
+        if (baseTitle.toLowerCase().includes(dept.toLowerCase())) {
+            return baseTitle;
+        }
+
+        return `${dept.toUpperCase()} ${baseTitle}`;
+    })();
+
     const handleQrError = (e) => {
         if (qrData?.fallback_base64 && e.currentTarget.src !== qrData.fallback_base64) {
             e.currentTarget.src = qrData.fallback_base64;
@@ -25,7 +54,7 @@ export default function LandingPage({ form, departmentName, onStart, qrData }) {
 
     return (
         <div className="fixed inset-0 z-50 bg-white md:bg-[#0c2e17] flex flex-col md:flex-row overflow-y-auto md:overflow-hidden select-none">
-            <Head title={`SieL Feedback - ${form.title}`} />
+            <Head title={`SieL Feedback - ${displayTitle}`} />
 
             {/* Left Institutional Stage */}
             <div className={`w-full ${qrData ? 'md:w-1/2 lg:w-[56%] xl:w-[58%]' : 'md:w-7/12 xl:w-2/3'} p-6 sm:p-8 md:p-10 lg:p-14 xl:p-16 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-[#1E6031] via-[#144823] to-[#0a2713] text-white border-b-4 md:border-b-0 md:border-r-4 border-[#FFD700] shrink-0`}>
@@ -55,7 +84,7 @@ export default function LandingPage({ form, departmentName, onStart, qrData }) {
                         </div>
                     </div>
                     <div className="space-y-1.5 sm:space-y-2.5">
-                        <h2 className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black text-white leading-tight tracking-tight">{form.title}</h2>
+                        <h2 className="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black text-white leading-tight tracking-tight">{displayTitle}</h2>
                         <p className="text-xs sm:text-sm lg:text-base text-emerald-200/90 font-bold tracking-wider uppercase">{form.tagline || 'Help Us Serve You Better!'}</p>
                     </div>
                     <p className="text-xs sm:text-sm lg:text-base text-white/75 leading-relaxed font-normal">

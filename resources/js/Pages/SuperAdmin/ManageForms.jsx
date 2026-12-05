@@ -151,6 +151,21 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
     const hasActiveFilters = Boolean(statusFilter || departmentFilter);
     const formList = forms?.data || forms || [];
 
+    const getDisplayTitle = (form) => {
+        const baseTitle = (form?.title || 'FEEDBACK FORM').trim();
+        const dept = (form?.department_name || '').trim();
+
+        if (!dept || dept.toLowerCase() === 'general') {
+            return baseTitle;
+        }
+
+        if (baseTitle.toLowerCase().includes(dept.toLowerCase())) {
+            return baseTitle;
+        }
+
+        return `${dept.toUpperCase()} ${baseTitle}`;
+    };
+
     return (
         <SuperAdminLayout headerTitle={canManage ? "Manage Evaluation Forms" : "Department Evaluation Forms"}>
             <Head title="Manage Forms" />
@@ -245,10 +260,13 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
                                             </td>
                                         </tr>
                                     ) : (
-                                        (forms.data || forms).map((form) => (
+                                        (forms.data || forms).map((form) => {
+                                            const displayTitle = getDisplayTitle(form);
+
+                                            return (
                                             <tr key={form.form_id} className="hover:bg-gray-50 transition">
                                                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{form.form_id}</td>
-                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-semibold">{form.title}</td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-semibold">{displayTitle}</td>
                                                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                                                     {form.department_name || 'General'}
                                                 </td>
@@ -272,13 +290,13 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
                                                     {canManage && (
                                                         <>
                                                             {form.status === 'Draft' && (
-                                                                <button onClick={() => handlePublish(form.form_id, form.title)} 
+                                                                <button onClick={() => handlePublish(form.form_id, displayTitle)} 
                                                                     className="w-8 h-8 bg-green-100 text-green-600 hover:bg-green-600 hover:text-white rounded inline-flex justify-center items-center transition" title="Publish">
                                                                     <i className="fa-solid fa-upload"></i>
                                                                 </button>
                                                             )}
                                                             
-                                                            <button onClick={() => handleArchive(form.form_id, form.title)} 
+                                                            <button onClick={() => handleArchive(form.form_id, displayTitle)} 
                                                                 className="w-8 h-8 bg-amber-100 text-amber-600 hover:bg-amber-500 hover:text-white rounded inline-flex justify-center items-center transition" title="Archive">
                                                                 <i className="fa-solid fa-box-archive"></i>
                                                             </button>
@@ -291,7 +309,8 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
                                                     )}
                                                 </td>
                                             </tr>
-                                        ))
+                                            );
+                                        })
                                     )}
                                 </tbody>
                             </table>

@@ -199,6 +199,9 @@ export default function Feedback({ feedbacks, isSuperAdmin, isFeedbackCommittee 
         if (normalizedSentiment === 'positive') {
             colors = 'bg-green-50 text-green-700 border-green-200';
             icon = 'fa-face-smile';
+        } else if (normalizedSentiment === 'mixed') {
+            colors = 'bg-purple-50 text-purple-700 border-purple-200';
+            icon = 'fa-face-meh-blank';
         } else if (normalizedSentiment === 'negative') {
             colors = 'bg-red-50 text-red-700 border-red-200';
             icon = 'fa-face-frown';

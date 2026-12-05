@@ -27,6 +27,38 @@ export default function FeedbackIndex({ form, departmentName, serviceProviders =
         is_kiosk: isKiosk
     });
 
+    const isKioskLandingActive = Boolean(qr_data) && !hasStarted && status === 'active';
+
+    useEffect(() => {
+        window.__suppressNetworkStatusModal = isKioskLandingActive;
+        window.dispatchEvent(
+            new CustomEvent('network-modal:visibility', {
+                detail: { suppressed: isKioskLandingActive },
+            })
+        );
+
+        return () => {
+            window.__suppressNetworkStatusModal = false;
+            window.dispatchEvent(
+                new CustomEvent('network-modal:visibility', {
+                    detail: { suppressed: false },
+                })
+            );
+        };
+    }, [isKioskLandingActive]);
+
+    const formStepTitle = (() => {
+        const rawTitle = (form?.title || '').trim();
+        const dept = (departmentName || '').trim();
+        if (!rawTitle) {
+            return isCC ? "CITIZEN'S CHARTER FEEDBACK FORM" : 'FEEDBACK FORM';
+        }
+        if (dept && rawTitle.toLowerCase().startsWith(`${dept.toLowerCase()} `)) {
+            return rawTitle.slice(dept.length).trim();
+        }
+        return rawTitle;
+    })();
+
     useEffect(() => {
         if (!isLandingLoading) return;
         const timer = setTimeout(() => setIsLandingLoading(false), 500);
@@ -343,7 +375,7 @@ export default function FeedbackIndex({ form, departmentName, serviceProviders =
                         <div>
                             <span className="text-lg sm:text-xl font-black tracking-wide text-white">SieL <span className="text-[#FFD700]">Feedback</span></span>
                             <span className="hidden sm:inline-block text-white/50 mx-2.5 text-sm">|</span>
-                            <span className="text-sm sm:text-base text-white/90 font-medium">{form.title || 'Client Satisfaction Measurement'}</span>
+                            <span className="text-sm sm:text-base text-white/90 font-medium">{formStepTitle}</span>
                         </div>
                     </div>
                     <div className="flex items-center gap-3 self-end sm:self-auto">

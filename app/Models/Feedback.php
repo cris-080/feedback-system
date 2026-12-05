@@ -103,6 +103,46 @@ class Feedback extends Model
         return self::count();
     }
 
+    /**
+     * Automatically soft-delete (archive) active feedback submitted $years or more ago.
+     */
+    public static function archiveExpiredSubmissions(int $years = 5): int
+    {
+        $cutoff = Carbon::now()->subYears($years);
+        $archivedAt = Carbon::now();
+
+        $expiredIds = self::whereNotNull('submitted_at')
+            ->where('submitted_at', '<=', $cutoff)
+            ->pluck('response_id');
+
+        if ($expiredIds->isEmpty()) {
+            return 0;
+        }
+
+        $archivedCount = $expiredIds->count();
+
+        DB::transaction(function () use ($expiredIds, $archivedAt) {
+            foreach ($expiredIds->chunk(500) as $chunk) {
+                DB::table('feedback')
+                    ->whereIn('response_id', $chunk->all())
+                    ->whereNull('deleted_at')
+                    ->update([
+                        'is_notified_superadmin' => true,
+                        'is_notified_committee'  => true,
+                        'deleted_at'             => $archivedAt,
+                    ]);
+            }
+        });
+
+        try {
+            event(new \App\Events\SystemDataUpdated('all', null));
+        } catch (\Throwable $e) {
+            // Keep auto-archive succeeding even if broadcast server is offline
+        }
+
+        return $archivedCount;
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Dashboard Analytics & Filtering Methods (Fat Model)

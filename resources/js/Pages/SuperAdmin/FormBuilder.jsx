@@ -49,15 +49,23 @@ export default function FormBuilder({ departments, departmentServices, departmen
     const [draggedField, setDraggedField] = useState(null);
     const [dragOverFieldId, setDragOverFieldId] = useState(null);
 
-    useEffect(() => {
-        if (data.form_type === 'CC' && data.title !== "CITIZEN'S CHARTER FEEDBACK FORM") {
-            setData('title', "CITIZEN'S CHARTER FEEDBACK FORM");
-        } else if (data.form_type === 'Non-CC' && data.title !== "FEEDBACK FORM") {
-            setData('title', "FEEDBACK FORM");
-        }
-    }, [data.form_type]);
-
     const selectedDepartmentName = departments?.find(d => String(d.department_id) === String(data.department_id))?.department_name || '(Select a Department)';
+
+    const buildFormTitle = (formType, deptName) => {
+        const baseTitle = formType === 'CC' ? "CITIZEN'S CHARTER FEEDBACK FORM" : "FEEDBACK FORM";
+        const cleanDept = (deptName || '').trim();
+        if (!cleanDept || cleanDept === '(Select a Department)' || cleanDept.toLowerCase() === 'general') {
+            return baseTitle;
+        }
+        return `${cleanDept.toUpperCase()} ${baseTitle}`;
+    };
+
+    useEffect(() => {
+        const expectedTitle = buildFormTitle(data.form_type, selectedDepartmentName);
+        if (data.title !== expectedTitle) {
+            setData('title', expectedTitle);
+        }
+    }, [data.form_type, selectedDepartmentName]);
 
    // --- UPDATED: Dynamic Sync now skips unlocked fields AND syncs the CC/Non-CC type ---
     useEffect(() => {
@@ -104,7 +112,7 @@ export default function FormBuilder({ departments, departmentServices, departmen
                     fields: updatedFields,
                     // Auto-sync the form title and type based on the department classification!
                     form_type: classification,
-                    title: classification === 'CC' ? "CITIZEN'S CHARTER FEEDBACK FORM" : "FEEDBACK FORM"
+                    title: buildFormTitle(classification, selectedDept?.department_name || '')
                 };
             });
         }
@@ -298,12 +306,20 @@ export default function FormBuilder({ departments, departmentServices, departmen
                                     ))}
                                 </select>
                             </div>
-                            <div>
+                           <div>
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">Form Type &amp; Title</label>
                                 <select className="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 font-semibold" 
-                                    value={data.title} onChange={e => { setData('title', e.target.value); setData('form_type', e.target.value.includes('CHARTER') ? 'CC' : 'Non-CC'); }} required>
-                                    <option value="CITIZEN'S CHARTER FEEDBACK FORM">CITIZEN'S CHARTER FEEDBACK FORM (CC)</option>
-                                    <option value="FEEDBACK FORM">FEEDBACK FORM (Non-CC)</option>
+                                    value={data.form_type}
+                                    onChange={e => {
+                                        const nextType = e.target.value;
+                                        setData(prev => ({
+                                            ...prev,
+                                            form_type: nextType,
+                                            title: buildFormTitle(nextType, selectedDepartmentName),
+                                        }));
+                                    }} required>
+                                    <option value="CC">{buildFormTitle('CC', selectedDepartmentName)} (CC)</option>
+                                    <option value="Non-CC">{buildFormTitle('Non-CC', selectedDepartmentName)} (Non-CC)</option>
                                 </select>
                             </div>
                             <div>
