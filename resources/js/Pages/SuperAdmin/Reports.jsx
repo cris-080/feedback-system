@@ -5,8 +5,10 @@ import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
 import { ReportsTableRowsSkeleton } from '@/Components/Skeletons/ReportsSkeleton';
+import SignatoryManagerModal from '@/Components/SignatoryManagerModal';
+import useDelayedLoading from '@/Hooks/useDelayedLoading';
 
-export default function Reports({ departments = [], reports = { data: [] }, counts = {}, filters = {} }) {
+export default function Reports({ departments = [], reports = { data: [] }, counts = {}, filters = {}, signatoryConfig = null }) {
     const { flash, auth } = usePage().props;
     const rawRole = auth?.user?.role?.toLowerCase()?.trim() || '';
     const routePrefix = (rawRole === 'feedback committee' || rawRole === 'feedbackcommittee') ? 'feedback_committee' : 'superadmin';
@@ -22,7 +24,10 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
     const [sortBy, setSortBy] = useState(filters?.sort || 'newest');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [animateModal, setAnimateModal] = useState(false);
+    const [isSignatoryModalOpen, setIsSignatoryModalOpen] = useState(false);
+    const [showSignatoryOverrides, setShowSignatoryOverrides] = useState(false);
     const [isTableLoading, setIsTableLoading] = useState(false);
+    const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
     const isInitialMount = useRef(true);
 
     const hasDropdownFilters = Boolean(
@@ -108,6 +113,40 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
         setTimeout(() => setIsModalOpen(false), 300);
     };
 
+   const buildSignatoriesForTarget = (targetDeptId) => {
+        const president = {
+            full_name: signatoryConfig?.president?.full_name || '',
+            designation: signatoryConfig?.president?.designation || 'President',
+        };
+
+        if (!targetDeptId || targetDeptId === 'all_cc' || targetDeptId === 'all_non_cc') {
+            return {
+                prepared_by: { full_name: '', designation: '(Unit Head)' },
+                reviewed_by: { full_name: '', designation: '(Dean/Director)' },
+                attested_by: { full_name: '', designation: 'Program (VP)' },
+                president,
+            };
+        }
+
+        const deptCfg = signatoryConfig?.byDepartment?.[String(targetDeptId)];
+
+        return {
+            prepared_by: {
+                full_name: deptCfg?.prepared_by?.full_name || '',
+                designation: deptCfg?.prepared_by?.designation || '(Unit Head)',
+            },
+            reviewed_by: {
+                full_name: deptCfg?.reviewed_by?.full_name || '',
+                designation: deptCfg?.reviewed_by?.designation || '(Dean/Director)',
+            },
+            attested_by: {
+                full_name: deptCfg?.attested_by?.full_name || '',
+                designation: deptCfg?.attested_by?.designation || 'Program (VP)',
+            },
+            president,
+        };
+    };
+
    const { data, setData, post, processing, errors } = useForm({
         report_name: '',
         department_id: '', // Force user to manually select a target
@@ -115,19 +154,39 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
         end_date: '',
         report_type: 'cc',
         export_format: 'docx',
+        signatories: buildSignatoriesForTarget(''),
     });
 
-  // Auto-sync Template Type (CC vs Non-CC) when selecting a department
+    const updateSignatoryField = (slot, field, value) => {
+        setData('signatories', {
+            ...data.signatories,
+            [slot]: {
+                ...(data.signatories?.[slot] || {}),
+                [field]: value,
+            },
+        });
+    };
+
+  // Auto-sync Template Type (CC vs Non-CC) and Signatories when selecting a department
     const handleDepartmentChange = (e) => {
         const deptId = e.target.value;
-        
+        const resolvedSignatories = buildSignatoriesForTarget(deptId);
+
         if (deptId === 'all_non_cc') {
-            setData('department_id', 'all_non_cc');
-            setData('report_type', 'non-cc');
+            setData((prev) => ({
+                ...prev,
+                department_id: 'all_non_cc',
+                report_type: 'non-cc',
+                signatories: resolvedSignatories,
+            }));
             return;
         } else if (deptId === 'all_cc') {
-            setData('department_id', 'all_cc');
-            setData('report_type', 'cc');
+            setData((prev) => ({
+                ...prev,
+                department_id: 'all_cc',
+                report_type: 'cc',
+                signatories: resolvedSignatories,
+            }));
             return;
         }
 
@@ -138,6 +197,7 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
             ...prev,
             department_id: deptId,
             report_type: inferredType,
+            signatories: resolvedSignatories,
         }));
     };
 
@@ -485,13 +545,25 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
                             )}
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={openModal}
-                            className="bg-[#009639] hover:bg-[#1E6031] text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition shadow-sm w-full xl:w-auto flex items-center justify-center gap-2 shrink-0"
-                        >
-                            <i className="fa-solid fa-file-circle-plus"></i> Compile New Report
-                        </button>
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full xl:w-auto shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setIsSignatoryModalOpen(true)}
+                                className="bg-white hover:bg-gray-50 text-[#1E6031] border border-[#1E6031]/30 px-4 py-2.5 rounded-lg text-sm font-semibold transition shadow-xs flex items-center justify-center gap-2"
+                            >
+                                <i className="fa-solid fa-signature"></i> Manage Signatories
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setData('signatories', buildSignatoriesForTarget(data.department_id));
+                                    openModal();
+                                }}
+                                className="bg-[#009639] hover:bg-[#1E6031] text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition shadow-sm flex items-center justify-center gap-2"
+                            >
+                                <i className="fa-solid fa-file-circle-plus"></i> Compile New Report
+                            </button>
+                        </div>
                     </div>
 
                     {/* One-Click Preset Filter Pills */}
@@ -547,7 +619,7 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100 bg-white">
-                                {isTableLoading ? (
+                                {showTableSkeleton ? (
                                     <ReportsTableRowsSkeleton rows={6} />
                                 ) : filteredArchive.length === 0 ? (
                                     <tr>
@@ -868,6 +940,52 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
                                 )}
                             </div>
 
+                           {/* 4. Report Signatories (Auto-Filled / Optional OIC Override) */}
+                            <div className="pt-2 border-t border-gray-100">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowSignatoryOverrides((v) => !v)}
+                                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-gray-50 hover:bg-gray-100 border border-gray-200 text-xs font-bold text-gray-700 transition"
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <i className="fa-solid fa-signature text-[#009639]"></i>
+                                        4. Signatories (Auto-Filled • Optional OIC Override)
+                                    </span>
+                                    <i className={`fa-solid ${showSignatoryOverrides ? 'fa-chevron-up' : 'fa-chevron-down'} text-gray-400`}></i>
+                                </button>
+
+                                {showSignatoryOverrides && (
+                                    <div className="mt-2.5 p-3 rounded-lg bg-gray-50/70 border border-gray-200 space-y-2.5">
+                                        <p className="text-[11px] text-gray-500">
+                                            Changes here apply only to this report snapshot (useful for an OIC) and will not overwrite permanent defaults.
+                                        </p>
+                                        {[
+                                            { key: 'prepared_by', label: 'Prepared by' },
+                                            { key: 'reviewed_by', label: 'Reviewed by' },
+                                            { key: 'attested_by', label: 'Attested (VP)' },
+                                            { key: 'president', label: 'President' },
+                                        ].map((slot) => (
+                                            <div key={slot.key} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                <input
+                                                    type="text"
+                                                    placeholder={`${slot.label} Full Name`}
+                                                    value={data.signatories?.[slot.key]?.full_name || ''}
+                                                    onChange={(e) => updateSignatoryField(slot.key, 'full_name', e.target.value)}
+                                                    className="w-full border-gray-300 rounded-md text-xs bg-white focus:ring-[#009639] focus:border-[#009639]"
+                                                />
+                                                <input
+                                                    type="text"
+                                                    placeholder={`${slot.label} Designation`}
+                                                    value={data.signatories?.[slot.key]?.designation || ''}
+                                                    onChange={(e) => updateSignatoryField(slot.key, 'designation', e.target.value)}
+                                                    className="w-full border-gray-300 rounded-md text-xs bg-white focus:ring-[#009639] focus:border-[#009639]"
+                                                />
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
                             {/* Submit Button */}
                             <div className="pt-2">
                                 <button
@@ -886,6 +1004,15 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
                     </div>
                 </div>
             )}
+
+            <SignatoryManagerModal
+                isOpen={isSignatoryModalOpen}
+                onClose={() => setIsSignatoryModalOpen(false)}
+                isAdmin={true}
+                routePrefix={routePrefix}
+                departments={departments}
+                signatoryConfig={signatoryConfig}
+            />
         </SuperAdminLayout>
     );
 }

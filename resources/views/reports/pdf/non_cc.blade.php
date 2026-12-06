@@ -167,27 +167,5 @@
     <div class="section-title">Rater’s comments/ Suggestions</div>
     <div class="note-box">{{ $comments }}</div>
 
-    {{-- Signatories --}}
-    <table class="signatories">
-        <tr>
-            <td>
-                Prepared by:
-                <div class="sig-line">(Unit Head)</div>
-            </td>
-            <td>
-                Attested:
-                <div class="sig-line">Program (VP)</div>
-            </td>
-        </tr>
-        <tr>
-            <td>
-                Reviewed by:
-                <div class="sig-line">(Dean/Director)</div>
-            </td>
-            <td>
-                &nbsp;
-                <div class="sig-line">(President)</div>
-            </td>
-        </tr>
-    </table>
+    @include('reports.pdf.partials.signatories', ['signatories' => $signatories ?? []])
 @endsection

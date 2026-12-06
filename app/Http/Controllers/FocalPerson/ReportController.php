@@ -14,6 +14,7 @@ use App\Models\AuditLog;
 use App\Services\ReportGenerationService;
 use Illuminate\Support\Facades\Log;
 use App\Services\DocumentGenerationService;
+use App\Models\Signatory;
 use Inertia\Inertia;
 
 class ReportController extends Controller
@@ -51,9 +52,12 @@ class ReportController extends Controller
         $query->filter($search);
 
         return Inertia::render('FocalPerson/Reports', [
-            'reports'    => $query->paginate(10)->withQueryString(),
-            'filters'    => ['search' => $search],
-            'department' => Department::find($user->department_id)
+            'reports'         => $query->paginate(10)->withQueryString(),
+            'filters'         => ['search' => $search],
+            'department'      => Department::find($user->department_id),
+            'signatoryConfig' => $user->department_id
+                ? Signatory::getManagementPayloadForFocalPerson((int) $user->department_id)
+                : null,
         ]);
     }
 
@@ -61,15 +65,21 @@ class ReportController extends Controller
     {
         $user = Auth::user();
         
-        $validated = $request->validate([
-            'report_name' => 'nullable|string|max:255',
-            'start_date'  => 'required|date',
-            'end_date'    => 'required|date|after_or_equal:start_date',
-            'report_type' => 'required|in:cc,non-cc',
+       $validated = $request->validate([
+            'report_name'                         => 'nullable|string|max:255',
+            'start_date'                          => 'required|date',
+            'end_date'                            => 'required|date|after_or_equal:start_date',
+            'report_type'                         => 'required|in:cc,non-cc',
+            'signatories'                         => 'nullable|array',
+            'signatories.prepared_by.full_name'   => 'nullable|string|max:255',
+            'signatories.prepared_by.designation' => 'nullable|string|max:255',
+            'signatories.reviewed_by.full_name'   => 'nullable|string|max:255',
+            'signatories.reviewed_by.designation' => 'nullable|string|max:255',
         ]);
 
         $validated['department_id'] = $user->department_id;
         $validated['export_format'] = 'pdf';
+        $validated['allow_institutional_signatory_overrides'] = false;
 
         $existingReport = Report::where('department_id', $validated['department_id'])
             ->where('report_type', $validated['report_type'])

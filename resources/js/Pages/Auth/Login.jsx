@@ -2,23 +2,15 @@
 import { useState, useEffect } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import Swal from 'sweetalert2';
-import LoginSkeleton from '@/Components/Skeletons/LoginSkeleton';
 
 export default function Login({ status, canResetPassword }) {
     const [showPassword, setShowPassword] = useState(false);
-    const [isLoading, setIsLoading] = useState(true);
 
    const { data, setData, post, processing, errors, reset } = useForm({
         login: '',
         password: '',
         remember: false,
     });
-
-    useEffect(() => {
-        if (!isLoading) return;
-        const timer = setTimeout(() => setIsLoading(false), 450);
-        return () => clearTimeout(timer);
-    }, [isLoading]);
 
     // Clean URL after 1.5s delay so the logout notification triggers first
     useEffect(() => {
@@ -61,13 +53,9 @@ export default function Login({ status, canResetPassword }) {
    const submit = (e) => {
         e.preventDefault();
 
-        sessionStorage.setItem('show_post_login_skeleton', '1');
-
         post(route('login'), {
             onFinish: () => reset('password'),
             onError: (err) => {
-                sessionStorage.removeItem('show_post_login_skeleton');
-
                 // Instantly catch the error every single time the form fails
                 if (err.email && err.email.includes('suspended')) {
                     Swal.fire({
@@ -81,10 +69,6 @@ export default function Login({ status, canResetPassword }) {
             }
         });
     };
-
-    if (isLoading) {
-        return <LoginSkeleton />;
-    }
 
     return (
         <div className="min-h-screen w-screen flex flex-col lg:flex-row font-sans overflow-x-hidden bg-white">

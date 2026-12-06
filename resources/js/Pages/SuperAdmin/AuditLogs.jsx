@@ -4,6 +4,8 @@ import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import Pagination from '@/Components/Pagination';
 import Swal from 'sweetalert2';
 import { AuditLogsTableRowsSkeleton } from '@/Components/Skeletons/AuditLogsSkeleton';
+import useDelayedLoading from '@/Hooks/useDelayedLoading';
+
 export default function AuditLogs({ logs, modules = [], filters = {} }) {
     const { auth } = usePage().props;
     const rawRole = auth?.user?.role?.toLowerCase()?.trim() || '';
@@ -15,6 +17,7 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
     const [dateTo, setDateTo] = useState(filters.date_to || '');
     const [selectedLog, setSelectedLog] = useState(null);
     const [isTableLoading, setIsTableLoading] = useState(false);
+    const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
 
     const isInitialRender = useRef(true);
 
@@ -285,7 +288,7 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
                                     </tr>
                                 </thead>
                               <tbody className="bg-white divide-y divide-gray-100">
-                                    {isTableLoading ? (
+                                    {showTableSkeleton ? (
                                         <AuditLogsTableRowsSkeleton rows={7} />
                                     ) : logs.data.length === 0 ? (
                                         <tr>

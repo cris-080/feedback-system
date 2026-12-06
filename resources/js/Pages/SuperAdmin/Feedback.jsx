@@ -5,6 +5,7 @@ import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
 import { FeedbackTableRowsSkeleton } from '@/Components/Skeletons/FeedbackSkeleton';
+import useDelayedLoading from '@/Hooks/useDelayedLoading';
 
 export default function Feedback({ feedbacks, isSuperAdmin, isFeedbackCommittee = false, uniqueDepartments = [] }) {
     // --- MODAL STATE ---
@@ -29,6 +30,7 @@ export default function Feedback({ feedbacks, isSuperAdmin, isFeedbackCommittee 
     const [presetFilter, setPresetFilter] = useState(queryParams.get('preset') || '');
     const [departmentFilter, setDepartmentFilter] = useState(queryParams.get('department') || '');
     const [isTableLoading, setIsTableLoading] = useState(false);
+    const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
     const isInitialRender = useRef(true);
     const hasActiveFilters = Boolean(sentimentFilter || departmentFilter);
 
@@ -409,7 +411,7 @@ export default function Feedback({ feedbacks, isSuperAdmin, isFeedbackCommittee 
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
-                                    {isTableLoading ? (
+                                    {showTableSkeleton ? (
                                         <FeedbackTableRowsSkeleton
                                             rows={6}
                                             showArchiveAction={isSuperAdmin || isFeedbackCommittee}

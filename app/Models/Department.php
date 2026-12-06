@@ -23,7 +23,8 @@ class Department extends Model
     'department_name', 
     'description', 
     'classification',
-    'focal_person_id'
+    'focal_person_id',
+    'vp_signatory_id'
 ];
 
     // --- RELATIONSHIPS ---
@@ -63,6 +64,16 @@ class Department extends Model
     public function focal_person()
     {
         return $this->belongsTo(Account::class, 'focal_person_id', 'user_id');
+    }
+
+    public function vpSignatory()
+    {
+        return $this->belongsTo(Signatory::class, 'vp_signatory_id', 'id');
+    }
+
+    public function signatories()
+    {
+        return $this->hasMany(Signatory::class, 'department_id', 'department_id');
     }
 
     // --- SCOPES ---

@@ -2,10 +2,17 @@ import { Link, usePage, router } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 import Swal from 'sweetalert2';
 import PageSkeleton, { resolveSuperGroupSkeleton } from '@/Components/Skeletons/PageSkeleton';
-import SuperAdminLayoutSkeleton from '@/Components/Skeletons/SuperAdminLayoutSkeleton';
-// Resets automatically on full browser refresh (F5) while staying true across Inertia SPA navigation
-let hasHydratedSuperGroupLayout = false;
 
+// Persists across Inertia SPA navigation and resets automatically on full browser refresh (F5)
+const visitedSuperGroupPaths = new Set();
+
+const normalizePath = (rawUrl) => {
+    if (typeof window === 'undefined') return '/';
+    const parsed = rawUrl instanceof URL
+        ? rawUrl
+        : new URL(String(rawUrl || window.location.pathname), window.location.origin);
+    return parsed.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+};
 
 export default function SuperAdminLayout({ children, headerTitle }) {
     // 1. ADDED: Extracted 'flash' from usePage().props
@@ -36,43 +43,27 @@ export default function SuperAdminLayout({ children, headerTitle }) {
     
    const dropdownRef = useRef(null);
     const notifRef = useRef(null);
+    const skeletonTimerRef = useRef(null);
     const [pendingSkeleton, setPendingSkeleton] = useState(null);
-    const [initialLayoutSkeleton, setInitialLayoutSkeleton] = useState(() => {
-        if (!isSuperGroup || typeof window === 'undefined') return null;
-
-        const currentPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
-        const isPostLogin = Boolean(
-            flash?.login_success ||
-            window.location.search.includes('login=') ||
-            sessionStorage.getItem('show_post_login_skeleton') === '1'
-        );
-
-        if (!hasHydratedSuperGroupLayout || isPostLogin) {
-            return resolveSuperGroupSkeleton(currentPath) || 'generic';
-        }
-
-        return null;
-    });
-
-    useEffect(() => {
-        if (!initialLayoutSkeleton) return;
-
-        const timer = setTimeout(() => {
-            hasHydratedSuperGroupLayout = true;
-            sessionStorage.removeItem('show_post_login_skeleton');
-            setInitialLayoutSkeleton(null);
-        }, 550);
-
-        return () => clearTimeout(timer);
-    }, [initialLayoutSkeleton]);
 
     useEffect(() => {
         setMobileOpen(false);
-    }, [url]);
+        if (isSuperGroup && typeof window !== 'undefined') {
+            visitedSuperGroupPaths.add(normalizePath(window.location.pathname));
+        }
+    }, [url, isSuperGroup]);
 
-    // --- SIDEBAR & DASHBOARD SKELETON LOADER (SuperAdmin & Feedback Committee) ---
+    // --- DELAYED REAL-NETWORK SKELETON LOADER (Unloaded Pages Only) ---
     useEffect(() => {
+        const clearSkeletonTimer = () => {
+            if (skeletonTimerRef.current) {
+                clearTimeout(skeletonTimerRef.current);
+                skeletonTimerRef.current = null;
+            }
+        };
+
         if (!isSuperGroup) {
+            clearSkeletonTimer();
             setPendingSkeleton(null);
             return;
         }
@@ -87,34 +78,34 @@ export default function SuperAdminLayout({ children, headerTitle }) {
             // Never flash skeletons on mutations or background Reverb/notification partial reloads
             if (method !== 'get' || isPartialReload) return;
 
-            const parsedUrl = visit.url instanceof URL
-                ? visit.url
-                : new URL(String(visit.url || ''), window.location.origin);
-
-            const targetPath = parsedUrl.pathname.replace(/\/+$/, '') || '/';
-            const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+            const targetPath = normalizePath(visit.url);
+            const currentPath = normalizePath(window.location.pathname);
             const targetKey = resolveSuperGroupSkeleton(targetPath);
 
             if (!targetKey) return;
 
-            if (targetPath !== currentPath || targetKey === 'dashboard') {
-                hasHydratedSuperGroupLayout = true;
-                sessionStorage.removeItem('show_post_login_skeleton');
-                setInitialLayoutSkeleton(null);
-                setPendingSkeleton(targetKey);
+            // Skip page skeleton if this route has already been loaded in the current session
+            if (visitedSuperGroupPaths.has(targetPath)) return;
+
+            if (targetPath !== currentPath) {
+                clearSkeletonTimer();
+                skeletonTimerRef.current = setTimeout(() => {
+                    setPendingSkeleton(targetKey);
+                }, 150);
             }
         });
 
         const removeFinishListener = router.on('finish', () => {
+            clearSkeletonTimer();
             setPendingSkeleton(null);
         });
 
         return () => {
+            clearSkeletonTimer();
             removeStartListener();
             removeFinishListener();
         };
     }, [isSuperGroup]);
-
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
@@ -336,7 +327,7 @@ export default function SuperAdminLayout({ children, headerTitle }) {
             confirmButtonText: '<i class="fa-solid fa-arrow-right-from-bracket"></i> Yes, Log Out!'
        }).then((result) => {
             if (result.isConfirmed) {
-                hasHydratedSuperGroupLayout = false;
+                visitedSuperGroupPaths.clear();
                 router.post(route('logout'));
             }
         });
@@ -368,17 +359,6 @@ export default function SuperAdminLayout({ children, headerTitle }) {
             </Link>
         );
     };
-
-if (initialLayoutSkeleton) {
-        return (
-            <SuperAdminLayoutSkeleton
-                pageKey={initialLayoutSkeleton}
-                isSuperAdmin={isSuperAdmin}
-                isFeedbackCommittee={isFeedbackCommittee}
-                isSuperGroup={isSuperGroup}
-            />
-        );
-    }
 
     return (
         <div className="min-h-screen bg-gray-50 flex font-sans relative overflow-x-hidden">

@@ -5,6 +5,7 @@ import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
 import { ArchivesTableRowsSkeleton } from '@/Components/Skeletons/ArchivesSkeleton';
+import useDelayedLoading from '@/Hooks/useDelayedLoading';
 
 export default function Archives({ archivedForms, archivedDepartments, archivedAccounts, archivedReports, archivedFeedbacks = [], uniqueDepartments, filters }) {
     const { flash, auth } = usePage().props;
@@ -20,6 +21,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
     const [searchQuery, setSearchQuery] = useState(filters?.search || '');
     const [departmentFilter, setDepartmentFilter] = useState(filters?.department || '');
     const [isTableLoading, setIsTableLoading] = useState(false);
+    const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
     const isInitialRender = useRef(true);
     const hasActiveFilters = !!departmentFilter;
 
@@ -370,8 +372,8 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
                                         </tr>
                                     </thead>
                                    <tbody className="bg-white divide-y divide-gray-200">
-                                        {isTableLoading ? (
-                                            <ArchivesTableRowsSkeleton tab="forms" rows={6} />
+                                        {showTableSkeleton ? (
+                                            <ArchivesTableRowsSkeleton tab="departments" rows={6} />
                                         ) : formList.length === 0 ? (
                                             <tr>
                                                 <td colSpan="5" className="px-6 py-12 text-center text-gray-500">
@@ -409,7 +411,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
                                         </tr>
                                     </thead>
                                     <tbody className="bg-white divide-y divide-gray-200">
-                                        {isTableLoading ? (
+                                        {showTableSkeleton ? (
                                             <ArchivesTableRowsSkeleton tab="departments" rows={6} />
                                         ) : deptList.length === 0 ? (
                                             <tr>
@@ -448,7 +450,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
                                         </tr>
                                     </thead>
                                    <tbody className="bg-white divide-y divide-gray-200">
-                                        {isTableLoading ? (
+                                        {showTableSkeleton ? (
                                             <ArchivesTableRowsSkeleton tab="accounts" rows={6} />
                                         ) : accountList.length === 0 ? (
                                             <tr>
@@ -487,7 +489,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
                                         </tr>
                                     </thead>
                                     <tbody className="bg-white divide-y divide-gray-200">
-                                        {isTableLoading ? (
+                                        {showTableSkeleton ? (
                                             <ArchivesTableRowsSkeleton tab="feedbacks" rows={6} />
                                         ) : feedbackList.length === 0 ? (
                                             <tr>
@@ -532,7 +534,7 @@ export default function Archives({ archivedForms, archivedDepartments, archivedA
                                         </tr>
                                     </thead>
                                    <tbody className="bg-white divide-y divide-gray-200">
-                                        {isTableLoading ? (
+                                        {showTableSkeleton ? (
                                             <ArchivesTableRowsSkeleton tab="reports" rows={6} />
                                         ) : reportList.length === 0 ? (
                                             <tr>

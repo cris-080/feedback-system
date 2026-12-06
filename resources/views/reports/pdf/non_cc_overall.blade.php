@@ -138,11 +138,13 @@
                 <td class="text-center">{{ $rec_y }}</td>
                 <td class="text-center nowrap">{{ $rec_y_p }}</td>
             </tr>
-            <tr>
+           <tr>
                 <td class="indent">No</td>
                 <td class="text-center">{{ $rec_n }}</td>
                 <td class="text-center nowrap">{{ $rec_n_p }}</td>
             </tr>
         </tbody>
     </table>
+
+    @include('reports.pdf.partials.signatories', ['signatories' => $signatories ?? []])
 @endsection

@@ -225,32 +225,50 @@
             page-break-inside: avoid;
         }
 
-        .signatories {
+      .signatories {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 22px;
+            margin-top: 20px;
             page-break-inside: avoid;
         }
 
         .signatories td {
             border: none;
             width: 50%;
-            padding: 14px 10px 4px 0;
+            padding: 12px 18px 8px 0;
             vertical-align: top;
             font-size: 9px;
         }
 
-        .sig-line {
-            margin-top: 22px;
-            border-top: 1px solid #333333;
-            width: 75%;
+        .sig-role-label {
+            font-weight: bold;
+            font-size: 9px;
+            min-height: 13px;
+            margin-bottom: 0;
+        }
+
+        .sig-space {
+            height: 36px;
+        }
+
+        .sig-name {
+            width: 82%;
+            border-bottom: 1px solid #333333;
+            padding-bottom: 2px;
+            font-size: 9px;
+            font-weight: bold;
+            text-transform: uppercase;
+            min-height: 12px;
+        }
+
+        .sig-designation {
+            width: 82%;
             padding-top: 2px;
             font-size: 8.5px;
+            color: #222222;
         }
     </style>
 </head>
-<body>
-    </head>
 <body class="{{ !empty($watermarkText) ? 'has-watermark' : '' }}">
     @if(!empty($watermarkText))
         <div class="watermark">{{ $watermarkText }}</div>

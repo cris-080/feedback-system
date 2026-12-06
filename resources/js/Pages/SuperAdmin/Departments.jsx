@@ -5,6 +5,7 @@ import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
 import { DepartmentsTableRowsSkeleton } from '@/Components/Skeletons/DepartmentsSkeleton';  
+import useDelayedLoading from '@/Hooks/useDelayedLoading';
 
 export default function Departments({ departments, filters, isSuperAdmin }) {
    const { flash, auth } = usePage().props;
@@ -20,6 +21,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
     const [searchQuery, setSearchQuery] = useState(filters?.search || '');
     const [statusFilter, setStatusFilter] = useState(filters?.status || 'all');
     const [isTableLoading, setIsTableLoading] = useState(false);
+    const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
     const isInitialRender = useRef(true);
 
     // --- NEW: ACCORDION EXPANSION STATE ---
@@ -441,7 +443,7 @@ export default function Departments({ departments, filters, isSuperAdmin }) {
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white divide-y divide-gray-200">
-                                    {isTableLoading ? (
+                                    {showTableSkeleton ? (
                                         <DepartmentsTableRowsSkeleton rows={6} showActions={canManage} />
                                     ) : deptList.length === 0 ? (
                                         <tr>

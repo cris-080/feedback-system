@@ -1,24 +1,14 @@
-import { useState, useEffect } from 'react';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
 import PrimaryButton from '@/Components/PrimaryButton';
 import TextInput from '@/Components/TextInput';
 import GuestLayout from '@/Layouts/GuestLayout';
 import { Head, useForm } from '@inertiajs/react';
-import ConfirmPasswordSkeleton from '@/Components/Skeletons/ConfirmPasswordSkeleton';
 
 export default function ConfirmPassword() {
-    const [isLoading, setIsLoading] = useState(true);
-
     const { data, setData, post, processing, errors, reset } = useForm({
         password: '',
     });
-
-    useEffect(() => {
-        if (!isLoading) return;
-        const timer = setTimeout(() => setIsLoading(false), 450);
-        return () => clearTimeout(timer);
-    }, [isLoading]);
 
     const submit = (e) => {
         e.preventDefault();
@@ -26,10 +16,6 @@ export default function ConfirmPassword() {
         post(route('password.confirm'), {
             onFinish: () => reset('password'),
         });
-    };
-
-    if (isLoading) {
-        return <ConfirmPasswordSkeleton />;
     }
 
     return (

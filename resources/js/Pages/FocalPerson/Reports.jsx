@@ -4,9 +4,10 @@ import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
+import SignatoryManagerModal from '@/Components/SignatoryManagerModal';
 
 export default function Reports() {
-    const { reports, department, flash, filters } = usePage().props;
+    const { reports, department, flash, filters, signatoryConfig } = usePage().props;
     
     // --- SEARCH STATE ---
     const [archiveSearch, setArchiveSearch] = useState(filters?.search || '');
@@ -55,18 +56,27 @@ export default function Reports() {
         });
     };
 
-    // --- MODAL STATE ---
+   // --- MODAL STATE ---
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [animateModal, setAnimateModal] = useState(false);
+    const [isSignatoryModalOpen, setIsSignatoryModalOpen] = useState(false);
+    const [showSignatoryOverrides, setShowSignatoryOverrides] = useState(false);
+
+    const buildDefaultSignatories = () => ({
+        prepared_by: {
+            full_name: signatoryConfig?.prepared_by?.full_name || '',
+            designation: signatoryConfig?.prepared_by?.designation || '(Unit Head)',
+        },
+        reviewed_by: {
+            full_name: signatoryConfig?.reviewed_by?.full_name || '',
+            designation: signatoryConfig?.reviewed_by?.designation || '(Dean/Director)',
+        },
+    });
 
     const openModal = () => {
+        setData('signatories', buildDefaultSignatories());
         setIsModalOpen(true);
         setTimeout(() => setAnimateModal(true), 10);
-    };
-
-    const closeModal = () => {
-        setAnimateModal(false);
-        setTimeout(() => setIsModalOpen(false), 300);
     };
 
     // --- DROPDOWN STATE & CLICK LISTENER ---
@@ -92,7 +102,18 @@ export default function Reports() {
         start_date: firstDay,
         end_date: lastDay,
         report_type: isCC ? 'cc' : 'non-cc',
-    });;
+        signatories: buildDefaultSignatories(),
+    });
+
+    const updateSignatoryField = (slot, field, value) => {
+        setData('signatories', {
+            ...data.signatories,
+            [slot]: {
+                ...(data.signatories?.[slot] || {}),
+                [field]: value,
+            },
+        });
+    };
 
     // Date Presets Handler
     const handlePresetSelect = (preset) => {
@@ -281,6 +302,14 @@ export default function Reports() {
                                 <i className="fa-solid fa-building text-[#009639]"></i>
                                 <span>{department?.department_name || 'My Department'}</span>
                             </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setIsSignatoryModalOpen(true)}
+                                className="bg-white hover:bg-gray-50 text-[#1E6031] border border-[#1E6031]/30 px-4 py-2 rounded-xl text-sm font-semibold transition shadow-xs flex items-center justify-center gap-2"
+                            >
+                                <i className="fa-solid fa-signature"></i> Manage Signatories
+                            </button>
 
                             <button
                                 onClick={openModal}
@@ -560,6 +589,71 @@ export default function Reports() {
                                 </div>
                             </div>
 
+                            {/* Optional OIC Override for Prepared by & Reviewed by */}
+                            <div className="pt-2 border-t border-gray-100">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowSignatoryOverrides((v) => !v)}
+                                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-xs font-bold text-gray-700 transition"
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <i className="fa-solid fa-signature text-[#009639]"></i>
+                                        Report Signatories (Auto-Filled • Optional OIC Override)
+                                    </span>
+                                    <i className={`fa-solid ${showSignatoryOverrides ? 'fa-chevron-up' : 'fa-chevron-down'} text-gray-400`}></i>
+                                </button>
+
+                                {showSignatoryOverrides && (
+                                    <div className="mt-3 p-4 rounded-xl bg-gray-50/70 border border-gray-200 space-y-3">
+                                        <p className="text-[11px] text-gray-500">
+                                            Edit Prepared by or Reviewed by below for a one-time OIC override on this report only. Institutional officials are managed by the Feedback Committee / SuperAdmin.
+                                        </p>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            <input
+                                                type="text"
+                                                placeholder="Prepared by Full Name"
+                                                value={data.signatories?.prepared_by?.full_name || ''}
+                                                onChange={(e) => updateSignatoryField('prepared_by', 'full_name', e.target.value)}
+                                                className="w-full border-gray-300 rounded-lg text-xs bg-white focus:ring-[#009639] focus:border-[#009639]"
+                                            />
+                                            <input
+                                                type="text"
+                                                placeholder="Prepared by Designation"
+                                                value={data.signatories?.prepared_by?.designation || ''}
+                                                onChange={(e) => updateSignatoryField('prepared_by', 'designation', e.target.value)}
+                                                className="w-full border-gray-300 rounded-lg text-xs bg-white focus:ring-[#009639] focus:border-[#009639]"
+                                            />
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            <input
+                                                type="text"
+                                                placeholder="Reviewed by Full Name"
+                                                value={data.signatories?.reviewed_by?.full_name || ''}
+                                                onChange={(e) => updateSignatoryField('reviewed_by', 'full_name', e.target.value)}
+                                                className="w-full border-gray-300 rounded-lg text-xs bg-white focus:ring-[#009639] focus:border-[#009639]"
+                                            />
+                                            <input
+                                                type="text"
+                                                placeholder="Reviewed by Designation"
+                                                value={data.signatories?.reviewed_by?.designation || ''}
+                                                onChange={(e) => updateSignatoryField('reviewed_by', 'designation', e.target.value)}
+                                                className="w-full border-gray-300 rounded-lg text-xs bg-white focus:ring-[#009639] focus:border-[#009639]"
+                                            />
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-[11px] text-gray-600">
+                                            <div className="bg-white border border-gray-200 rounded-lg px-3 py-2">
+                                                <span className="font-bold text-gray-400 uppercase text-[10px]">Attested:</span>{' '}
+                                                <span className="font-semibold text-gray-800">{signatoryConfig?.attested_by?.full_name || 'Program (VP)'}</span>
+                                            </div>
+                                            <div className="bg-white border border-gray-200 rounded-lg px-3 py-2">
+                                                <span className="font-bold text-gray-400 uppercase text-[10px]">President:</span>{' '}
+                                                <span className="font-semibold text-gray-800">{signatoryConfig?.president?.full_name || 'President'}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
                             {/* Submit Action */}
                             <div className="flex items-center justify-end pt-3 border-t border-gray-100">
                                 <button 
@@ -584,6 +678,14 @@ export default function Reports() {
                     </div>
                 </div>
             )}
+
+            <SignatoryManagerModal
+                isOpen={isSignatoryModalOpen}
+                onClose={() => setIsSignatoryModalOpen(false)}
+                isAdmin={false}
+                routePrefix="focalperson"
+                signatoryConfig={signatoryConfig}
+            />
         </SuperAdminLayout>
     );
 }

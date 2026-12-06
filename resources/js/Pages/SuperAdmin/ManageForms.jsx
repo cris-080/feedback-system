@@ -6,6 +6,7 @@ import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
 import { FormsTableRowsSkeleton } from '@/Components/Skeletons/FormsSkeleton';
+import useDelayedLoading from '@/Hooks/useDelayedLoading';
 
 export default function ManageForms({forms, uniqueDepartments, filters, isSuperAdmin }) {
     const { flash, auth } = usePage().props; // <-- auth is defined here
@@ -22,6 +23,7 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
     const [statusFilter, setStatusFilter] = useState(filters?.status || '');
     const [departmentFilter, setDepartmentFilter] = useState(filters?.department || '');
     const [isTableLoading, setIsTableLoading] = useState(false);
+    const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
 
     const isInitialRender = useRef(true);
 
@@ -249,7 +251,7 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white divide-y divide-gray-200">
-                                    {isTableLoading ? (
+                                    {showTableSkeleton ? (
                                         <FormsTableRowsSkeleton rows={6} canManage={canManage} />
                                     ) : !(forms?.data || forms).length ? (
                                         <tr>

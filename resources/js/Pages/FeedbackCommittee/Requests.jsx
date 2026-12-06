@@ -5,6 +5,7 @@ import Swal from 'sweetalert2';
 import Pagination from '@/Components/Pagination';
 import SearchFilter from '@/Components/SearchFilter';
 import { RequestsTableRowsSkeleton } from '@/Components/Skeletons/RequestsSkeleton';
+import useDelayedLoading from '@/Hooks/useDelayedLoading';
 
 export default function Requests({ inboxRequests, carRequests, departments = [] }) {
     const { flash } = usePage().props;
@@ -35,6 +36,7 @@ export default function Requests({ inboxRequests, carRequests, departments = [] 
     const [searchQuery, setSearchQuery] = useState(queryParams.get('search') || '');
     const [statusFilter, setStatusFilter] = useState(queryParams.get('status') || '');
     const [isTableLoading, setIsTableLoading] = useState(false);
+    const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
     const isInitialRender = useRef(true);
     const hasActiveFilters = Boolean(statusFilter);
 
@@ -291,7 +293,7 @@ export default function Requests({ inboxRequests, carRequests, departments = [] 
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-100">
-                                        {isTableLoading ? (
+                                        {showTableSkeleton ? (
                                             <RequestsTableRowsSkeleton tab="inbox" rows={6} />
                                         ) : (!inboxData.data || inboxData.data.length === 0) ? (
                                             <tr>
@@ -491,7 +493,7 @@ export default function Requests({ inboxRequests, carRequests, departments = [] 
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-gray-100">
-                                                {isTableLoading ? (
+                                                {showTableSkeleton ? (
                                                     <RequestsTableRowsSkeleton tab="car" rows={5} />
                                                 ) : (!carData.data || carData.data.length === 0) ? (
                                                     <tr>

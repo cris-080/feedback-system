@@ -11,6 +11,7 @@ use App\Http\Controllers\SuperAdmin\FormBuilderController;
 use App\Http\Controllers\SuperAdmin\ArchiveController;
 use App\Http\Controllers\SuperAdmin\AccountController;
 use App\Http\Controllers\SuperAdmin\AuditLogController;
+use App\Http\Controllers\SignatoryController;
 use Illuminate\Support\Facades\Crypt;
 
 Route::prefix('superadmin')->name('superadmin.')->group(function () {
@@ -26,6 +27,13 @@ Route::prefix('superadmin')->name('superadmin.')->group(function () {
     Route::delete('/reports/{id}', [ReportController::class, 'destroy'])->name('reports.destroy');
     Route::get('/reports/{id}/docx', [ReportController::class, 'downloadDocx'])->name('reports.docx');
     Route::get('/reports/{id}/pdf', [ReportController::class, 'downloadPdf'])->name('reports.pdf');
+
+    // Report Signatories Management
+    Route::post('/signatories/department', [SignatoryController::class, 'saveDepartment'])->name('signatories.department.save');
+    Route::post('/signatories/president', [SignatoryController::class, 'savePresident'])->name('signatories.president.save');
+    Route::post('/signatories/vps', [SignatoryController::class, 'storeVp'])->name('signatories.vps.store');
+    Route::put('/signatories/vps/{id}', [SignatoryController::class, 'updateVp'])->name('signatories.vps.update');
+    Route::delete('/signatories/vps/{id}', [SignatoryController::class, 'destroyVp'])->name('signatories.vps.destroy');
 
     // Feedbacks & SuperAdmin Harassment Notification Clearing
     Route::get('/feedbacks', [FeedbackController::class, 'index'])->name('feedbacks.index');

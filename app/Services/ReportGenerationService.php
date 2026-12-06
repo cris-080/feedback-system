@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use App\Models\Report;
 use App\Models\Department;
+use App\Models\Signatory;
 
 class ReportGenerationService
 {
@@ -253,6 +254,12 @@ class ReportGenerationService
         $defaultTitle = $departmentName . ' - ' . $periodLabel;
         $customName = trim((string) ($validated['report_name'] ?? ''));
 
+        $signatoriesSnapshot = Signatory::resolveForDepartment(
+            $departmentId,
+            $validated['signatories'] ?? [],
+            (bool) ($validated['allow_institutional_signatory_overrides'] ?? false)
+        );
+
         $reportPayload = [
             'metadata' => [
                 'report_name'       => $customName !== '' ? $customName : $defaultTitle,
@@ -262,6 +269,7 @@ class ReportGenerationService
                 'type'              => $validated['report_type'],
                 'format'            => $validated['export_format'],
             ],
+            'signatories'        => $signatoriesSnapshot,
             'demographics'       => $demographics,
             'table2_data'        => $table2Data,
             'cc_metrics'         => $ccMetrics,

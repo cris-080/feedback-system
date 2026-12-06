@@ -293,7 +293,9 @@
                     <td class="text-center">{{ $totals['total'] ?? 0 }}</td>
                     <td class="text-center nowrap">{{ $totals['p'] ?? '0%' }}</td>
                 </tr>
-            </tbody>
+           </tbody>
         </table>
     @endforeach
+
+    @include('reports.pdf.partials.signatories', ['signatories' => $signatories ?? []])
 @endsection

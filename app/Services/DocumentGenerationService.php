@@ -66,6 +66,7 @@ class DocumentGenerationService
                 ? 'OUP.XXX.YYY.F.018 (Revision No. 0; May 7, 2026)'
                 : 'OUP.XXX.YYY.F.057 (Revision No. 0; May 11, 2026)',
             'watermarkText'     => $isCC ? "CITIZEN'S CHARTER" : null,
+            'signatories'       => $this->resolveSignatories($data),
             'scopedSqd'         => [],
             'sqd'               => [],
 
@@ -389,7 +390,32 @@ class DocumentGenerationService
                 'p' => ($data['cc_metrics']['cc3']['N/A']['percent'] ?? 0) . '%',
             ];
         }
+return $ccData;
+    }
 
-        return $ccData;
+    private function resolveSignatories(array $data): array
+    {
+        $saved = is_array($data['signatories'] ?? null) ? $data['signatories'] : [];
+
+        $defaults = [
+            'prepared_by' => '(Unit Head)',
+            'reviewed_by' => '(Dean/Director)',
+            'attested_by' => 'Program (VP)',
+            'president'   => 'President',
+        ];
+
+        $resolved = [];
+        foreach ($defaults as $key => $fallbackDesignation) {
+            $slot = is_array($saved[$key] ?? null) ? $saved[$key] : [];
+            $name = trim((string) ($slot['full_name'] ?? ''));
+            $designation = trim((string) ($slot['designation'] ?? ''));
+
+            $resolved[$key] = [
+                'full_name'   => $name,
+                'designation' => $designation !== '' ? $designation : $fallbackDesignation,
+            ];
+        }
+
+        return $resolved;
     }
 }

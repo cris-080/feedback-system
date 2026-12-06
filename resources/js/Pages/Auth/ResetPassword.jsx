@@ -1,12 +1,9 @@
 import InputError from '@/Components/InputError';
 import TextInput from '@/Components/TextInput';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { useState, useEffect } from 'react';
-import ResetPasswordSkeleton from '@/Components/Skeletons/ResetPasswordSkeleton';
+import { useState } from 'react';
 
 export default function ResetPassword({ token, email }) {
-    const [isLoading, setIsLoading] = useState(true);
-
     const { data, setData, post, processing, errors, reset } = useForm({
         token: token,
         email: email || '',
@@ -17,12 +14,6 @@ export default function ResetPassword({ token, email }) {
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-    useEffect(() => {
-        if (!isLoading) return;
-        const timer = setTimeout(() => setIsLoading(false), 450);
-        return () => clearTimeout(timer);
-    }, [isLoading]);
-
     const submit = (e) => {
         e.preventDefault();
 
@@ -30,10 +21,6 @@ export default function ResetPassword({ token, email }) {
             onFinish: () => reset('password', 'password_confirmation'),
         });
     };
-
-    if (isLoading) {
-        return <ResetPasswordSkeleton />;
-    }
 
     return (
         <div className="min-h-screen flex bg-gray-50 font-sans">

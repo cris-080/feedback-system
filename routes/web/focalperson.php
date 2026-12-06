@@ -7,6 +7,7 @@ use App\Http\Controllers\SuperAdmin\FormController;
 use App\Http\Controllers\FocalPerson\FocalDepartmentController;
 use App\Http\Controllers\FocalPerson\RequestController;
 use App\Http\Controllers\FocalPerson\ArchiveController;
+use App\Http\Controllers\SignatoryController;
 use App\Http\Controllers\FocalPerson\ReportController;
 
 Route::prefix('focal')->name('focalperson.')->group(function () {
@@ -22,6 +23,9 @@ Route::prefix('focal')->name('focalperson.')->group(function () {
     // Download Routes
     Route::get('/reports/{id}/docx', [ReportController::class, 'downloadDocx'])->name('reports.download.docx');
     Route::get('/reports/{id}/pdf', [ReportController::class, 'downloadPdf'])->name('reports.download.pdf');
+
+    // Department Signatories (Unit Head & Dean/Director only)
+    Route::post('/signatories/department', [SignatoryController::class, 'saveDepartment'])->name('signatories.department.save');
     // ----------------------
 
     Route::get('/feedbacks', [FeedbackController::class, 'index'])->name('feedbacks.index');

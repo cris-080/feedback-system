@@ -1,30 +1,16 @@
-import { useState, useEffect } from 'react';
 import InputError from '@/Components/InputError';
 import TextInput from '@/Components/TextInput';
 import { Head, Link, useForm } from '@inertiajs/react';
-import ForgotPasswordSkeleton from '@/Components/Skeletons/ForgotPasswordSkeleton';
 
 export default function ForgotPassword({ status }) {
-    const [isLoading, setIsLoading] = useState(true);
-
     const { data, setData, post, processing, errors } = useForm({
         email: '',
     });
-
-    useEffect(() => {
-        if (!isLoading) return;
-        const timer = setTimeout(() => setIsLoading(false), 450);
-        return () => clearTimeout(timer);
-    }, [isLoading]);
 
     const submit = (e) => {
         e.preventDefault();
         post(route('password.email'));
     };
-
-    if (isLoading) {
-        return <ForgotPasswordSkeleton />;
-    }
 
     return (
         <div className="min-h-screen flex bg-gray-50 font-sans">

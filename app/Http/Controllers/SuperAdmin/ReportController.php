@@ -13,6 +13,7 @@ use App\Services\ReportGenerationService;
 use Illuminate\Support\Facades\File;
 use App\Services\DocumentGenerationService;
 use App\Models\AuditLog;
+use App\Models\Signatory;
 use Inertia\Inertia;
 
 class ReportController extends Controller
@@ -137,10 +138,11 @@ class ReportController extends Controller
         }
 
         return Inertia::render('SuperAdmin/Reports', [
-            'departments' => $departments,
-            'reports'     => $query->paginate(10)->withQueryString(),
-            'counts'      => $counts,
-            'filters'     => [
+            'departments'     => $departments,
+            'reports'         => $query->paginate(10)->withQueryString(),
+            'counts'          => $counts,
+            'signatoryConfig' => Signatory::getManagementPayloadForAdmin(),
+            'filters'         => [
                 'search'      => $search,
                 'department'  => $deptFilter,
                 'preset'      => $preset,
@@ -154,15 +156,25 @@ class ReportController extends Controller
     public function generate(Request $request, ReportGenerationService $reportService)
     {
         $validated = $request->validate([
-            'report_name'   => 'nullable|string|max:255',
-            'department_id' => 'required',
-            'start_date'    => 'required|date',
-            'end_date'      => 'required|date|after_or_equal:start_date',
-            'report_type'   => 'required|in:cc,non-cc',
-            'export_format' => 'nullable|in:pdf,excel,docx'
+            'report_name'                         => 'nullable|string|max:255',
+            'department_id'                       => 'required',
+            'start_date'                          => 'required|date',
+            'end_date'                            => 'required|date|after_or_equal:start_date',
+            'report_type'                         => 'required|in:cc,non-cc',
+            'export_format'                       => 'nullable|in:pdf,excel,docx',
+            'signatories'                         => 'nullable|array',
+            'signatories.prepared_by.full_name'   => 'nullable|string|max:255',
+            'signatories.prepared_by.designation' => 'nullable|string|max:255',
+            'signatories.reviewed_by.full_name'   => 'nullable|string|max:255',
+            'signatories.reviewed_by.designation' => 'nullable|string|max:255',
+            'signatories.attested_by.full_name'   => 'nullable|string|max:255',
+            'signatories.attested_by.designation' => 'nullable|string|max:255',
+            'signatories.president.full_name'     => 'nullable|string|max:255',
+            'signatories.president.designation'   => 'nullable|string|max:255',
         ]);
 
         $validated['export_format'] = $validated['export_format'] ?? 'docx';
+        $validated['allow_institutional_signatory_overrides'] = true;
 
         $report = in_array($validated['department_id'], ['all_non_cc', 'all_cc']) 
             ? $reportService->generateGlobalSnapshot($validated)

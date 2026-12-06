@@ -5,6 +5,7 @@ import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
 import { AccountsTableRowsSkeleton } from '@/Components/Skeletons/AccountsSkeleton';
+import useDelayedLoading from '@/Hooks/useDelayedLoading';
 
 export default function Accounts({ accounts, departments, roles, filters }) {
     const { flash, auth } = usePage().props;
@@ -20,6 +21,7 @@ export default function Accounts({ accounts, departments, roles, filters }) {
     const [roleFilter, setRoleFilter] = useState(filters?.role || '');
     const [departmentFilter, setDepartmentFilter] = useState(filters?.department || '');
     const [isTableLoading, setIsTableLoading] = useState(false);
+    const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
 
     const isInitialRender = useRef(true);
 
@@ -439,7 +441,7 @@ export default function Accounts({ accounts, departments, roles, filters }) {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-200">
-                                       {isTableLoading ? (
+                                       {showTableSkeleton ? (
                                             <AccountsTableRowsSkeleton rows={6} />
                                         ) : accounts.data.length === 0 ? (
                                             <tr>
