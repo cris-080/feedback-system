@@ -1,9 +1,11 @@
 import { Head, useForm, router, usePage } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
-import SuperAdminLayout from '@/Layouts/SuperAdminLayout'; // Adjust if Focal Person uses a different layout
+import SuperAdminLayout from '@/Layouts/SuperAdminLayout'; 
 import Swal from 'sweetalert2';
 import Pagination from '@/Components/Pagination';
 import SearchFilter from '@/Components/SearchFilter';
+import { RequestsTableRowsSkeleton } from '@/Components/Skeletons/RequestsSkeleton';
+import useDelayedLoading from '@/Hooks/useDelayedLoading';
 
 export default function Requests({ requests, carNotices }) {
     const { flash } = usePage().props;
@@ -22,6 +24,8 @@ export default function Requests({ requests, carNotices }) {
     const queryParams = new URLSearchParams(window.location.search);
     const [searchQuery, setSearchQuery] = useState(queryParams.get('search') || '');
     const [statusFilter, setStatusFilter] = useState(queryParams.get('status') || '');
+    const [isTableLoading, setIsTableLoading] = useState(false);
+    const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
     const isInitialRender = useRef(true);
     const hasActiveFilters = Boolean(statusFilter);
 
@@ -39,7 +43,13 @@ export default function Requests({ requests, carNotices }) {
             router.get(
                 window.location.pathname,
                 params,
-                { preserveState: true, preserveScroll: true, replace: true }
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onStart: () => setIsTableLoading(true),
+                    onFinish: () => setIsTableLoading(false),
+                }
             );
         }, 300);
 
@@ -245,7 +255,9 @@ export default function Requests({ requests, carNotices }) {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-100">
-                                        {(!carData.data || carData.data.length === 0) ? (
+                                        {showTableSkeleton ? (
+                                            <RequestsTableRowsSkeleton tab="car" rows={5} />
+                                        ) : (!carData.data || carData.data.length === 0) ? (
                                             <tr>
                                                 <td colSpan="4" className="px-6 py-12 text-center text-gray-400">
                                                     <i className="fa-solid fa-circle-check text-3xl mb-3 text-emerald-300 block"></i>
@@ -443,7 +455,9 @@ export default function Requests({ requests, carNotices }) {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-100">
-                                        {requests?.data?.length === 0 ? (
+                                        {showTableSkeleton ? (
+                                            <RequestsTableRowsSkeleton tab="car" rows={5} />
+                                        ) : requests?.data?.length === 0 ? (
                                             <tr>
                                                 <td colSpan="4" className="px-6 py-12 text-center text-gray-400">
                                                     <i className="fa-solid fa-inbox text-3xl mb-3 text-gray-300"></i>

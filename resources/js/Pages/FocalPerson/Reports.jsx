@@ -5,12 +5,16 @@ import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
 import SignatoryManagerModal from '@/Components/SignatoryManagerModal';
+import { ReportsTableRowsSkeleton } from '@/Components/Skeletons/ReportsSkeleton';
+import useDelayedLoading from '@/Hooks/useDelayedLoading'
 
 export default function Reports() {
     const { reports, department, flash, filters, signatoryConfig } = usePage().props;
     
     // --- SEARCH STATE ---
     const [archiveSearch, setArchiveSearch] = useState(filters?.search || '');
+    const [isTableLoading, setIsTableLoading] = useState(false);
+    const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
     const isInitialMount = useRef(true);
 
     useEffect(() => {
@@ -25,7 +29,13 @@ export default function Reports() {
             router.get(
                 route('focalperson.reports.index'),
                 params,
-                { preserveState: true, preserveScroll: true, replace: true }
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onStart: () => setIsTableLoading(true),
+                    onFinish: () => setIsTableLoading(false),
+                }
             );
         }, 300);
         
@@ -355,7 +365,9 @@ export default function Reports() {
                                 </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-100">
-                                {reports && reports.data.length > 0 ? (
+                                {showTableSkeleton ? (
+                                    <ReportsTableRowsSkeleton rows={6} />
+                                ) : reports && reports.data.length > 0 ? (
                                     reports.data.map((report) => (
                                         <tr key={report.id} className="hover:bg-gray-50/80 transition-colors">
                                             <td className="px-6 py-4">

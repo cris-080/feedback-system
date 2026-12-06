@@ -23,6 +23,7 @@ class AuditLog extends Model
         'created_at',
         'is_cleared_by_superadmin',
         'is_cleared_by_committee',
+        'is_cleared_by_focal',
     ];
 
     // Relationship to Account
@@ -133,6 +134,41 @@ class AuditLog extends Model
             ->where('is_cleared_by_superadmin', false)
             ->update(['is_cleared_by_superadmin' => true]);
 
-        self::logAction('Deleted', 'System Administration', 'SuperAdmin cleared all system audit logs from their view.');
+       self::logAction('Deleted', 'System Administration', 'SuperAdmin cleared all system audit logs from their view.');
+    }
+
+    /**
+     * Scope audit logs strictly to a Focal Person's department and independent view.
+     */
+    public function scopeVisibleToFocalDepartment($query, int $departmentId)
+    {
+        return $query->withTrashed()
+            ->where('is_cleared_by_focal', false)
+            ->whereHas('account', function ($q) use ($departmentId) {
+                $q->where('department_id', $departmentId);
+            });
+    }
+
+    /**
+     * Retrieves unique modules for a department's visible audit logs.
+     */
+    public static function getDistinctModulesForDepartment(int $departmentId)
+    {
+        return self::visibleToFocalDepartment($departmentId)
+            ->select('module')
+            ->distinct()
+            ->orderBy('module')
+            ->pluck('module');
+    }
+
+    /**
+     * Clears department audit logs only for the Focal Person's view without affecting other roles or departments.
+     */
+    public static function clearDepartmentLogs(int $departmentId): void
+    {
+        self::visibleToFocalDepartment($departmentId)
+            ->update(['is_cleared_by_focal' => true]);
+
+        self::logAction('Deleted', 'Department Administration', 'Focal Person cleared department audit logs from their view.');
     }
 }

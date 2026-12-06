@@ -48,10 +48,10 @@ export default function SuperAdminLayout({ children, headerTitle }) {
 
     useEffect(() => {
         setMobileOpen(false);
-        if (isSuperGroup && typeof window !== 'undefined') {
+        if (typeof window !== 'undefined') {
             visitedSuperGroupPaths.add(normalizePath(window.location.pathname));
         }
-    }, [url, isSuperGroup]);
+    }, [url]);
 
     // --- DELAYED REAL-NETWORK SKELETON LOADER (Unloaded Pages Only) ---
     useEffect(() => {
@@ -61,12 +61,6 @@ export default function SuperAdminLayout({ children, headerTitle }) {
                 skeletonTimerRef.current = null;
             }
         };
-
-        if (!isSuperGroup) {
-            clearSkeletonTimer();
-            setPendingSkeleton(null);
-            return;
-        }
 
         const removeStartListener = router.on('start', (event) => {
             const visit = event.detail?.visit;
@@ -105,7 +99,8 @@ export default function SuperAdminLayout({ children, headerTitle }) {
             removeStartListener();
             removeFinishListener();
         };
-    }, [isSuperGroup]);
+    }, []);
+
     useEffect(() => {
         const handleClickOutside = (event) => {
             if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {

@@ -9,11 +9,19 @@ import ArchivesSkeleton from './ArchivesSkeleton';
 import AuditLogsSkeleton from './AuditLogsSkeleton';
 import FormBuilderSkeleton from './FormBuilderSkeleton';
 import RequestsSkeleton from './RequestsSkeleton';
+import DepartmentConfigSkeleton from './DepartmentConfigSkeleton';
+import FocalPersonFormsSkeleton from './FocalPersonFormsSkeleton';
 
 export function resolveSuperGroupSkeleton(pathname) {
     const cleanPath = (pathname || '').replace(/\/+$/, '').toLowerCase();
 
-    if (!cleanPath.startsWith('/superadmin') && !cleanPath.startsWith('/feedback-committee')) {
+    const isFocal = cleanPath.startsWith('/focal');
+
+    if (
+        !cleanPath.startsWith('/superadmin') &&
+        !cleanPath.startsWith('/feedback-committee') &&
+        !isFocal
+    ) {
         return null;
     }
 
@@ -29,8 +37,16 @@ export function resolveSuperGroupSkeleton(pathname) {
         return 'feedbacks';
     }
 
+    if (isFocal && cleanPath.endsWith('/department')) {
+        return 'focal-department';
+    }
+
     if (cleanPath.endsWith('/departments')) {
         return 'departments';
+    }
+
+    if (isFocal && cleanPath.endsWith('/forms')) {
+        return 'focal-forms';
     }
 
     if (cleanPath.endsWith('/forms')) {
@@ -92,9 +108,13 @@ export default function PageSkeleton({ pageKey, isSuperAdmin, isSuperGroup }) {
             return <ReportsSkeleton />;
         case 'feedbacks':
             return <FeedbackSkeleton isSuperGroup={isSuperGroup} />;
+       case 'focal-department':
+            return <DepartmentConfigSkeleton />;
         case 'departments':
             return <DepartmentsSkeleton canManage={isSuperGroup} />;
-       case 'forms':
+        case 'focal-forms':
+            return <FocalPersonFormsSkeleton />;
+        case 'forms':
             return <FormsSkeleton canManage={isSuperGroup} />;
         case 'form-builder':
             return <FormBuilderSkeleton />;

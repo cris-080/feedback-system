@@ -2,6 +2,9 @@ import { useState, useEffect, useRef } from 'react';
 import { Head, router } from '@inertiajs/react';
 import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import Pagination from '@/Components/Pagination';
+import Swal from 'sweetalert2';
+import { AuditLogsTableRowsSkeleton } from '@/Components/Skeletons/AuditLogsSkeleton';
+import useDelayedLoading from '@/Hooks/useDelayedLoading'
 
 export default function AuditLogs({ logs, modules = [], filters = {} }) {
     const [searchQuery, setSearchQuery] = useState(filters.search || '');
@@ -9,6 +12,8 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
     const [dateFrom, setDateFrom] = useState(filters.date_from || '');
     const [dateTo, setDateTo] = useState(filters.date_to || '');
     const [selectedLog, setSelectedLog] = useState(null);
+    const [isTableLoading, setIsTableLoading] = useState(false);
+    const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
 
     const isInitialRender = useRef(true);
 
@@ -28,7 +33,13 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
             router.get(
                 route('focalperson.audit-logs.index'),
                 params,
-                { preserveState: true, preserveScroll: true, replace: true }
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onStart: () => setIsTableLoading(true),
+                    onFinish: () => setIsTableLoading(false),
+                }
             );
         }, 350);
 
@@ -60,6 +71,25 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
             setDateFrom(formatDate(firstDay));
             setDateTo(formatDate(now));
         }
+    };
+
+    const handleClearLogs = () => {
+        Swal.fire({
+            title: 'Clear Your Audit Logs?',
+            text: 'This will clear all current department audit logs from your view only. SuperAdmin and Feedback Committee will keep their own log history.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc2626',
+            cancelButtonColor: '#6b7280',
+            confirmButtonText: '<i class="fa-solid fa-trash-can"></i> Yes, Clear My View',
+        }).then((result) => {
+            if (result.isConfirmed) {
+                router.delete(route('focalperson.audit-logs.clear'), {
+                    preserveScroll: true,
+                    preserveState: false,
+                });
+            }
+        });
     };
 
     const hasActiveFilters = Boolean(searchQuery || moduleFilter || dateFrom || dateTo);
@@ -150,6 +180,13 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
                                     <div className="px-3.5 py-1.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-gray-600">
                                         Department Events: <span className="text-gray-900 font-bold ml-1">{logs.total || logs.data.length}</span>
                                     </div>
+                                    <button
+                                        type="button"
+                                        onClick={handleClearLogs}
+                                        className="px-3.5 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 border border-red-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+                                    >
+                                        <i className="fa-solid fa-trash-can"></i> Clear All Logs
+                                    </button>
                                 </div>
                             </div>
 
@@ -175,7 +212,9 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
                                     </tr>
                                 </thead>
                                 <tbody className="bg-white divide-y divide-gray-100">
-                                    {logs.data.length === 0 ? (
+                                    {showTableSkeleton ? (
+                                        <AuditLogsTableRowsSkeleton rows={7} />
+                                    ) : logs.data.length === 0 ? (
                                         <tr>
                                             <td colSpan="6" className="px-6 py-16 text-center">
                                                 <div className="w-14 h-14 bg-gray-50 text-gray-300 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-gray-100 text-2xl">

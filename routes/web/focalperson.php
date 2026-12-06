@@ -51,7 +51,8 @@ Route::prefix('focal')->name('focalperson.')->group(function () {
     Route::get('/archives', [ArchiveController::class, 'index'])->name('archives.index');
     Route::put('/archives/reports/{id}/restore', [ArchiveController::class, 'restore'])->name('archives.reports.restore');
     Route::delete('/archives/reports/{id}/force-delete', [ArchiveController::class, 'forceDelete'])->name('archives.reports.force-delete');
-// Audit Logs
+    
+    // Audit Logs
     Route::get('/audit-logs', [App\Http\Controllers\FocalPerson\AuditLogController::class, 'index'])->name('audit-logs.index');
+    Route::delete('/audit-logs/clear', [App\Http\Controllers\FocalPerson\AuditLogController::class, 'clear'])->name('audit-logs.clear');
 });
-

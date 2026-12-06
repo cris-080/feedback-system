@@ -4,12 +4,16 @@ import SuperAdminLayout from '@/Layouts/SuperAdminLayout';
 import Swal from 'sweetalert2';
 import SearchFilter from '@/Components/SearchFilter';
 import Pagination from '@/Components/Pagination';
+import { ArchivesTableRowsSkeleton } from '@/Components/Skeletons/ArchivesSkeleton';
+import useDelayedLoading from '@/Hooks/useDelayedLoading';
 
 export default function Archives({ archivedReports, filters }) {
     const { flash } = usePage().props;
 
     const [activeTab, setActiveTab] = useState(filters?.tab || 'reports');
     const [searchQuery, setSearchQuery] = useState(filters?.search || '');
+    const [isTableLoading, setIsTableLoading] = useState(false);
+    const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
     const isInitialRender = useRef(true);
 
     useEffect(() => {
@@ -25,7 +29,13 @@ export default function Archives({ archivedReports, filters }) {
             router.get(
                 route('focalperson.archives.index'),
                 params,
-                { preserveState: true, preserveScroll: true, replace: true }
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onStart: () => setIsTableLoading(true),
+                    onFinish: () => setIsTableLoading(false),
+                }
             );
         }, 300);
 
@@ -114,7 +124,9 @@ export default function Archives({ archivedReports, filters }) {
                                         </tr>
                                     </thead>
                                     <tbody className="bg-white divide-y divide-gray-200">
-                                        {reportList.length === 0 ? (
+                                        {showTableSkeleton ? (
+                                            <ArchivesTableRowsSkeleton tab="reports" rows={6} />
+                                        ) : reportList.length === 0 ? (
                                             <tr>
                                                 <td colSpan="5" className="px-6 py-12 text-center text-gray-500">
                                                     <i className="fa-solid fa-file-circle-xmark text-4xl mb-4 block text-gray-300"></i>
