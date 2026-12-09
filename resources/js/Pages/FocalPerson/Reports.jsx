@@ -89,6 +89,11 @@ export default function Reports() {
         setTimeout(() => setAnimateModal(true), 10);
     };
 
+    const closeModal = () => {
+        setAnimateModal(false);
+        setTimeout(() => setIsModalOpen(false), 300);
+    };
+
     // --- DROPDOWN STATE & CLICK LISTENER ---
     const [activeDropdown, setActiveDropdown] = useState(null);
 
