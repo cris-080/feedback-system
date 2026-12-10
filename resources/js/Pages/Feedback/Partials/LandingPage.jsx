@@ -253,13 +253,13 @@ export default function LandingPage({ form, departmentName, onStart, qrData }) {
                                     <li><strong>Session Integrity:</strong> Single-use session tokens and kiosk submissions are logged to preserve scientific validity.</li>
                                 </ul>
                             </div>
-                            <div className="pt-4 border-t border-gray-200 space-y-3 bg-gray-50/80 p-4 rounded-xl border">
-                                <label className="flex items-start gap-3 cursor-pointer select-none">
-                                    <input type="checkbox" checked={agreedPrivacy} onChange={(e) => setAgreedPrivacy(e.target.checked)} className="mt-0.5 w-4 h-4 text-[#1E6031] focus:ring-[#1E6031] rounded border-gray-300 cursor-pointer" />
+                            <div className="pt-4 border-t border-gray-200 space-y-3.5 bg-gray-50/80 p-4 rounded-xl border">
+                                <label className="flex items-start gap-3.5 py-1 cursor-pointer select-none">
+                                    <input type="checkbox" checked={agreedPrivacy} onChange={(e) => setAgreedPrivacy(e.target.checked)} className="mt-0.5 w-6 h-6 sm:w-5 sm:h-5 shrink-0 text-[#1E6031] focus:ring-[#1E6031] rounded-md border-gray-300 cursor-pointer" />
                                     <span className="text-xs sm:text-sm font-semibold text-gray-800 leading-snug">I accept the <span className="text-[#1E6031]">Data Privacy Policy</span>.</span>
                                 </label>
-                                <label className="flex items-start gap-3 cursor-pointer select-none">
-                                    <input type="checkbox" checked={agreedTerms} onChange={(e) => setAgreedTerms(e.target.checked)} className="mt-0.5 w-4 h-4 text-[#1E6031] focus:ring-[#1E6031] rounded border-gray-300 cursor-pointer" />
+                                <label className="flex items-start gap-3.5 py-1 cursor-pointer select-none">
+                                    <input type="checkbox" checked={agreedTerms} onChange={(e) => setAgreedTerms(e.target.checked)} className="mt-0.5 w-6 h-6 sm:w-5 sm:h-5 shrink-0 text-[#1E6031] focus:ring-[#1E6031] rounded-md border-gray-300 cursor-pointer" />
                                     <span className="text-xs sm:text-sm font-semibold text-gray-800 leading-snug">I accept the <span className="text-[#1E6031]">Terms and Conditions</span>.</span>
                                 </label>
                             </div>

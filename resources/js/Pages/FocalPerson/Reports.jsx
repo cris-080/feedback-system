@@ -9,7 +9,7 @@ import { ReportsTableRowsSkeleton } from '@/Components/Skeletons/ReportsSkeleton
 import useDelayedLoading from '@/Hooks/useDelayedLoading'
 
 export default function Reports() {
-    const { reports, department, flash, filters, signatoryConfig } = usePage().props;
+    const { reports, department, flash, filters, signatoryConfig, auth } = usePage().props;
     
     // --- SEARCH STATE ---
     const [archiveSearch, setArchiveSearch] = useState(filters?.search || '');
@@ -39,8 +39,31 @@ export default function Reports() {
             );
         }, 300);
         
-        return () => clearTimeout(delayDebounce);
+       return () => clearTimeout(delayDebounce);
     }, [archiveSearch]);
+
+    // Real-time updates when Feedback Committee / SuperAdmin approves or returns a report
+    useEffect(() => {
+        if (!window.Echo) return;
+
+        const targetDeptId = department?.department_id ?? auth?.user?.department_id;
+        const channel = window.Echo.private('fms-updates');
+
+        const handleSystemUpdate = (e) => {
+            const isRoleMatch = e?.targetRole === 'all' || e?.targetRole === 'focalperson';
+            const isDeptMatch = !e?.departmentId || String(e.departmentId) === String(targetDeptId);
+
+            if (isRoleMatch && isDeptMatch) {
+                router.reload({ only: ['reports', 'signatoryConfig'], preserveScroll: true });
+            }
+        };
+
+        channel.listen('SystemDataUpdated', handleSystemUpdate);
+
+        return () => {
+            channel.stopListening('SystemDataUpdated', handleSystemUpdate);
+        };
+    }, [department?.department_id, auth?.user?.department_id]);
     
     // Check department classification for Citizen's Charter
     const isCC = department?.classification?.toLowerCase() === 'cc';
@@ -120,15 +143,9 @@ export default function Reports() {
         signatories: buildDefaultSignatories(),
     });
 
-    const updateSignatoryField = (slot, field, value) => {
-        setData('signatories', {
-            ...data.signatories,
-            [slot]: {
-                ...(data.signatories?.[slot] || {}),
-                [field]: value,
-            },
-        });
-    };
+    useEffect(() => {
+        setData('signatories', buildDefaultSignatories());
+    }, [signatoryConfig]);
 
     // Date Presets Handler
     const handlePresetSelect = (preset) => {
@@ -278,6 +295,14 @@ export default function Reports() {
                 </span>
             );
         }
+        if (status === 'Returned') {
+            return (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                    <i className="fa-solid fa-rotate-left text-[10px]"></i> Returned
+                </span>
+            );
+        }
         return (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
@@ -291,6 +316,21 @@ export default function Reports() {
             <Head title="Department Reports" />
             
             <div className="max-w-7xl mx-auto space-y-6">
+
+                {/* Flash Messages */}
+                {flash?.success && (
+                    <div className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-xl text-sm font-medium flex items-center shadow-sm">
+                        <i className="fa-solid fa-circle-check mr-2.5 text-[#009639]"></i>
+                        <span>{flash.success}</span>
+                    </div>
+                )}
+
+                {flash?.error && (
+                    <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm font-medium flex items-center shadow-sm">
+                        <i className="fa-solid fa-circle-exclamation mr-2.5 text-red-600"></i>
+                        <span>{flash.error}</span>
+                    </div>
+                )}
                 
                 {/* --- 1. Top Toolbar --- */}
                 <div className="bg-white rounded-2xl shadow-xs border border-gray-200/90 overflow-hidden">
@@ -323,7 +363,7 @@ export default function Reports() {
                                 onClick={() => setIsSignatoryModalOpen(true)}
                                 className="bg-white hover:bg-gray-50 text-[#1E6031] border border-[#1E6031]/30 px-4 py-2 rounded-xl text-sm font-semibold transition shadow-xs flex items-center justify-center gap-2"
                             >
-                                <i className="fa-solid fa-signature"></i> Manage Signatories
+                                <i className="fa-solid fa-signature"></i> View Signatories
                             </button>
 
                             <button
@@ -374,13 +414,21 @@ export default function Reports() {
                                     <ReportsTableRowsSkeleton rows={6} />
                                 ) : reports && reports.data.length > 0 ? (
                                     reports.data.map((report) => (
-                                        <tr key={report.id} className="hover:bg-gray-50/80 transition-colors">
+                                        <tr key={report.id} className={`transition-colors ${report.status === 'Returned' ? 'bg-rose-50/30 hover:bg-rose-50/50' : 'hover:bg-gray-50/80'}`}>
                                             <td className="px-6 py-4">
                                                 <div className="font-bold text-gray-900">{report.report_name}</div>
                                                 <div className="text-[11px] text-gray-400 mt-0.5 flex items-center gap-1.5">
                                                     <i className="fa-regular fa-calendar-check text-[10px]"></i>
                                                     <span>Compiled on {formatDate(report.created_at)}</span>
                                                 </div>
+                                                {report.status === 'Returned' && report.report_data?.metadata?.return_remarks && (
+                                                    <div className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-700 flex items-start gap-1.5 max-w-md">
+                                                        <i className="fa-solid fa-comment-dots mt-0.5 shrink-0"></i>
+                                                        <span className="leading-snug">
+                                                            <strong className="font-semibold">Committee Remarks:</strong> {report.report_data.metadata.return_remarks}
+                                                        </span>
+                                                    </div>
+                                                )}
                                             </td>
 
                                             <td className="px-6 py-4 whitespace-nowrap">
@@ -441,7 +489,8 @@ export default function Reports() {
                                                                     }}
                                                                     className="px-4 py-2 text-left text-xs font-semibold text-blue-700 hover:bg-blue-50 flex items-center gap-2 border-t border-gray-100 mt-1"
                                                                 >
-                                                                    <i className="fa-solid fa-paper-plane w-4"></i> Submit to Committee
+                                                                    <i className="fa-solid fa-paper-plane w-4"></i>{' '}
+                                                                    {report.status === 'Returned' ? 'Resubmit to Committee' : 'Submit to Committee'}
                                                                 </button>
 
                                                                 <button
@@ -606,7 +655,7 @@ export default function Reports() {
                                 </div>
                             </div>
 
-                            {/* Optional OIC Override for Prepared by & Reviewed by */}
+                            {/* Standardized Report Signatories Preview */}
                             <div className="pt-2 border-t border-gray-100">
                                 <button
                                     type="button"
@@ -615,56 +664,36 @@ export default function Reports() {
                                 >
                                     <span className="flex items-center gap-2">
                                         <i className="fa-solid fa-signature text-[#009639]"></i>
-                                        Report Signatories (Auto-Filled • Optional OIC Override)
+                                        Report Signatories (Standardized Directory)
                                     </span>
                                     <i className={`fa-solid ${showSignatoryOverrides ? 'fa-chevron-up' : 'fa-chevron-down'} text-gray-400`}></i>
                                 </button>
 
                                 {showSignatoryOverrides && (
-                                    <div className="mt-3 p-4 rounded-xl bg-gray-50/70 border border-gray-200 space-y-3">
+                                    <div className="mt-3 p-4 rounded-xl bg-gray-50/70 border border-gray-200 space-y-2.5">
                                         <p className="text-[11px] text-gray-500">
-                                            Edit Prepared by or Reviewed by below for a one-time OIC override on this report only. Institutional officials are managed by the Feedback Committee / SuperAdmin.
+                                            All reports use your office&apos;s standardized signatories below, managed by the Feedback Committee / SuperAdmin.
                                         </p>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                            <input
-                                                type="text"
-                                                placeholder="Prepared by Full Name"
-                                                value={data.signatories?.prepared_by?.full_name || ''}
-                                                onChange={(e) => updateSignatoryField('prepared_by', 'full_name', e.target.value)}
-                                                className="w-full border-gray-300 rounded-lg text-xs bg-white focus:ring-[#009639] focus:border-[#009639]"
-                                            />
-                                            <input
-                                                type="text"
-                                                placeholder="Prepared by Designation"
-                                                value={data.signatories?.prepared_by?.designation || ''}
-                                                onChange={(e) => updateSignatoryField('prepared_by', 'designation', e.target.value)}
-                                                className="w-full border-gray-300 rounded-lg text-xs bg-white focus:ring-[#009639] focus:border-[#009639]"
-                                            />
-                                        </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                            <input
-                                                type="text"
-                                                placeholder="Reviewed by Full Name"
-                                                value={data.signatories?.reviewed_by?.full_name || ''}
-                                                onChange={(e) => updateSignatoryField('reviewed_by', 'full_name', e.target.value)}
-                                                className="w-full border-gray-300 rounded-lg text-xs bg-white focus:ring-[#009639] focus:border-[#009639]"
-                                            />
-                                            <input
-                                                type="text"
-                                                placeholder="Reviewed by Designation"
-                                                value={data.signatories?.reviewed_by?.designation || ''}
-                                                onChange={(e) => updateSignatoryField('reviewed_by', 'designation', e.target.value)}
-                                                className="w-full border-gray-300 rounded-lg text-xs bg-white focus:ring-[#009639] focus:border-[#009639]"
-                                            />
-                                        </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-[11px] text-gray-600">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] text-gray-600">
                                             <div className="bg-white border border-gray-200 rounded-lg px-3 py-2">
-                                                <span className="font-bold text-gray-400 uppercase text-[10px]">Attested:</span>{' '}
-                                                <span className="font-semibold text-gray-800">{signatoryConfig?.attested_by?.full_name || 'Program (VP)'}</span>
+                                                <span className="font-bold text-gray-400 uppercase text-[10px] block">Prepared by:</span>
+                                                <span className="font-semibold text-gray-800 uppercase">{signatoryConfig?.prepared_by?.full_name || 'Not yet set'}</span>
+                                                <span className="block text-[10px] text-gray-500">{signatoryConfig?.prepared_by?.designation || '(Unit Head)'}</span>
                                             </div>
                                             <div className="bg-white border border-gray-200 rounded-lg px-3 py-2">
-                                                <span className="font-bold text-gray-400 uppercase text-[10px]">President:</span>{' '}
-                                                <span className="font-semibold text-gray-800">{signatoryConfig?.president?.full_name || 'President'}</span>
+                                                <span className="font-bold text-gray-400 uppercase text-[10px] block">Reviewed by:</span>
+                                                <span className="font-semibold text-gray-800 uppercase">{signatoryConfig?.reviewed_by?.full_name || 'Not yet set'}</span>
+                                                <span className="block text-[10px] text-gray-500">{signatoryConfig?.reviewed_by?.designation || '(Dean/Director)'}</span>
+                                            </div>
+                                            <div className="bg-white border border-gray-200 rounded-lg px-3 py-2">
+                                                <span className="font-bold text-gray-400 uppercase text-[10px] block">Attested:</span>
+                                                <span className="font-semibold text-gray-800 uppercase">{signatoryConfig?.attested_by?.full_name || 'Not yet assigned'}</span>
+                                                <span className="block text-[10px] text-gray-500">{signatoryConfig?.attested_by?.designation || 'Program (VP)'}</span>
+                                            </div>
+                                            <div className="bg-white border border-gray-200 rounded-lg px-3 py-2">
+                                                <span className="font-bold text-gray-400 uppercase text-[10px] block">President:</span>
+                                                <span className="font-semibold text-gray-800 uppercase">{signatoryConfig?.president?.full_name || 'Not yet configured'}</span>
+                                                <span className="block text-[10px] text-gray-500">{signatoryConfig?.president?.designation || 'President'}</span>
                                             </div>
                                         </div>
                                     </div>

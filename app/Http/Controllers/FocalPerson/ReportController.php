@@ -66,121 +66,153 @@ class ReportController extends Controller
         $user = Auth::user();
         
        $validated = $request->validate([
-            'report_name'                         => 'nullable|string|max:255',
-            'start_date'                          => 'required|date',
-            'end_date'                            => 'required|date|after_or_equal:start_date',
-            'report_type'                         => 'required|in:cc,non-cc',
-            'signatories'                         => 'nullable|array',
-            'signatories.prepared_by.full_name'   => 'nullable|string|max:255',
-            'signatories.prepared_by.designation' => 'nullable|string|max:255',
-            'signatories.reviewed_by.full_name'   => 'nullable|string|max:255',
-            'signatories.reviewed_by.designation' => 'nullable|string|max:255',
+            'report_name' => 'nullable|string|max:255',
+            'start_date'  => 'required|date',
+            'end_date'    => 'required|date|after_or_equal:start_date',
+            'report_type' => 'required|in:cc,non-cc',
         ]);
 
         $validated['department_id'] = $user->department_id;
         $validated['export_format'] = 'pdf';
+        $validated['signatories'] = [];
         $validated['allow_institutional_signatory_overrides'] = false;
 
-        $existingReport = Report::where('department_id', $validated['department_id'])
-            ->where('report_type', $validated['report_type'])
-            ->where('start_date', $validated['start_date'])
-            ->where('end_date', $validated['end_date'])
-            ->where(function ($query) {
-                if (Schema::hasColumn('reports', 'deleted_at')) {
-                    $query->whereNull('deleted_at');
-                }
-            })
-            ->first();
+        $existingQuery = Report::where('department_id',$validated['department_id'])
+->where('report_type', $validated['report_type'])
+->where('start_date', $validated['start_date'])
+->where('end_date', $validated['end_date'])
+->where(function ($q) {$q->whereNull('report_data->metadata->is_deleted')
+->orWhere('report_data->metadata->is_deleted', false);
+});
 
-        if ($existingReport) {
-            if (in_array($existingReport->status, ['Submitted', 'Approved'])) {
-                return back()->with('error', 'A ' . strtoupper($validated['report_type']) . ' report for this date range has already been submitted to the committee.');
-            }
-            if (Schema::hasColumn('reports', 'deleted_at')) {
-                $existingReport->deleted_at = now();
-                $existingReport->save();
-            } else {
-                $existingReport->delete();
-            }
+    if (Schema::hasColumn('reports', 'deleted_at')) {
+        $existingQuery->whereNull('deleted_at');
+    }
+
+    $existingReport = $existingQuery->first();$replacedReturnedReportId = null;
+
+    if ($existingReport) {
+        if (in_array($existingReport->status, ['Submitted', 'Approved'], true)) {
+            return back()->with('error', 'A ' . strtoupper($validated['report_type']) . ' report for this date range has already been submitted to the committee.');
         }
-
-        $report = $reportService->generateLocalSnapshot($validated);
-
-        if (!$report) {
-            return back()->with('error', 'No feedback data found for your department in this date range.');
+        if ($existingReport->status === 'Returned') {
+            $replacedReturnedReportId =$existingReport->id;
         }
+        $existingReport->archiveReport();
+    }
+
+    $report = $reportService->generateLocalSnapshot($validated);
+
+    if (!$report) {
+        return back()->with('error', 'No feedback data found for your department in this date range.');
+    }
+    
+    $report->status = 'Draft';$report->save();
+
+    try {
+        // Outsource document generation to the service!
+        $this->documentService->compileDocuments($report);
+    } catch (\Throwable $e) {
+        Log::error("Document pre-compile failed for Report {$report->id}: " . $e->getMessage());
+    }
+
+    $auditDescription =$replacedReturnedReportId
+        ? "Generated new departmental report: {$report->report_data['metadata']['report_name']} (replaced Returned report ID: {$replacedReturnedReportId})."
+        : "Generated new departmental report: {$report->report_data['metadata']['report_name']}";
+
+    AuditLog::logAction('Created', 'Local Reports', $auditDescription);
+    $this->broadcastSafe('feedbackcommittee',$report->department_id);
+    $this->broadcastSafe('superadmin',$report->department_id);
+
+    return redirect()->route('focalperson.reports.index')->with('success', 'Report generated successfully and saved as Draft.');
+}
+
+public function submitToCommittee($id)
+{
+    $user = Auth::user();$report = Report::where('id', $id)->where('department_id',$user->department_id)->firstOrFail();
+
+    if ($report->status === 'Approved') {
+        return back()->with('error', 'This report has already been approved by the Feedback Committee.');
+    }
+
+    if ($report->status === 'Submitted') {
+        return back()->with('info', 'This report has already been submitted.');
+    }
+
+    $wasReturned =$report->status === 'Returned';
+    $reportData =$report->report_data ?? [];
+
+    if ($wasReturned && !empty($reportData['metadata']['return_remarks'])) {$reportData['metadata']['return_history'] = $reportData['metadata']['return_history'] ?? [];$reportData['metadata']['return_history'][] = [
+            'remarks'        => $reportData['metadata']['return_remarks'],
+            'returned_at'    => $reportData['metadata']['returned_at'] ?? null,
+            'resubmitted_at' => now()->toDateTimeString(),
+        ];
+        unset($reportData['metadata']['return_remarks'],$reportData['metadata']['returned_at']);
+    }
+
+    $reportData['metadata']['submitted_at'] = now()->toDateTimeString();
+    $report->report_data =$reportData;
+    $report->status = 'Submitted';$report->save();
+
+    $actionMessage =$wasReturned
+        ? "Resubmitted revised report ID {$report->id} to the Feedback Committee."
+        : "Submitted report ID {$report->id} to the Feedback Committee.";
+
+    AuditLog::logAction('Submitted', 'Local Reports', $actionMessage);
+
+    $this->broadcastSafe('feedbackcommittee',$report->department_id);
+    $this->broadcastSafe('superadmin',$report->department_id);
+
+    return back()->with('success', 'Report successfully submitted to the Feedback Committee for review.');
+}
+
+public function recall($id)
+{
+    $user = Auth::user();$report = Report::where('id', $id)->where('department_id',$user->department_id)->firstOrFail();
+
+    if ($report->status !== 'Submitted') {
+        return back()->with('error', 'You can only recall reports that are still pending committee review.');
+    }
+
+    $report->status = 'Draft';$report->save();
+
+    AuditLog::logAction('Recalled', 'Local Reports', "Recalled report ID {$report->id} from the Feedback Committee.");
+
+    $this->broadcastSafe('feedbackcommittee',$report->department_id);
+    $this->broadcastSafe('superadmin',$report->department_id);
+
+    return back()->with('success', 'Report successfully recalled and reverted to a Draft.');
+}
+
+public function destroy($id)
+{
+    $user = Auth::user();$report = Report::where('id', $id)->where('department_id',$user->department_id)->firstOrFail();
         
-        $report->status = 'Draft';
-        $report->save();
-
-        try {
-            // Outsource document generation to the service!
-            $this->documentService->compileDocuments($report);
-        } catch (\Throwable $e) {
-            Log::error("Document pre-compile failed for Report {$report->id}: " . $e->getMessage());
-        }
-
-        AuditLog::logAction('Created', 'Local Reports', "Generated new departmental report: {$report->report_data['metadata']['report_name']}");
-
-        return redirect()->route('focalperson.reports.index')->with('success', 'Report generated successfully and saved as Draft.');
+    if ($report->status !== 'Draft' &&$report->status !== 'Returned') {
+        return back()->with('error', 'You cannot delete a report that has already been submitted.');
     }
 
-    public function submitToCommittee($id)
-    {
-        $user = Auth::user();
-        $report = Report::where('id', $id)->where('department_id', $user->department_id)->firstOrFail();
+    $statusLabel = strtolower($report->status);
 
-        if ($report->status === 'Submitted') {
-            return back()->with('info', 'This report has already been submitted.');
-        }
+    // Delegate logic to the fat model
+    $report->archiveReport();
 
-        $report->status = 'Submitted';
-        $report->save();
+    AuditLog::logAction('Deleted', 'Local Reports', "Deleted {$statusLabel} report (ID: {$id}).");
 
-        AuditLog::logAction('Submitted', 'Local Reports', "Submitted report ID {$report->id} to the Feedback Committee.");
+    $this->broadcastSafe('feedbackcommittee',$report->department_id);
+    $this->broadcastSafe('superadmin',$report->department_id);
+    
+    return back()->with('success', 'Report moved to your department archive.');
+}
 
-        event(new SystemDataUpdated('feedbackcommittee', $report->department_id));
-        event(new SystemDataUpdated('superadmin', $report->department_id));
-
-        return back()->with('success', 'Report successfully submitted to the Feedback Committee for review.');
+private function broadcastSafe(string $targetRole,$departmentId = null): void
+{
+    try {
+        event(new SystemDataUpdated($targetRole,$departmentId));
+    } catch (\Throwable $e) {
+        Log::warning("Broadcast failed for {$targetRole}: " . $e->getMessage());
     }
-
-    public function recall($id)
-    {
-        $user = Auth::user();
-        $report = Report::where('id', $id)->where('department_id', $user->department_id)->firstOrFail();
-
-        if ($report->status !== 'Submitted') {
-            return back()->with('error', 'You can only recall reports that are still pending committee review.');
-        }
-
-        $report->status = 'Draft';
-        $report->save();
-
-        AuditLog::logAction('Recalled', 'Local Reports', "Recalled report ID {$report->id} from the Feedback Committee.");
-
-        event(new SystemDataUpdated('feedbackcommittee', $report->department_id));
-        event(new SystemDataUpdated('superadmin', $report->department_id));
-
-        return back()->with('success', 'Report successfully recalled and reverted to a Draft.');
-    }
-
-    public function destroy($id)
-    {
-        $user = Auth::user();
-        $report = Report::where('id', $id)->where('department_id', $user->department_id)->firstOrFail();
-            
-        if ($report->status !== 'Draft' && $report->status !== 'Returned') {
-            return back()->with('error', 'You cannot delete a report that has already been submitted.');
-        }
-
-        // Delegate logic to the fat model
-        $report->archiveReport();
-
-        AuditLog::logAction('Deleted', 'Local Reports', "Deleted draft report (ID: {$id}).");
-        
-        return back()->with('success', 'Draft report moved to your department archive.');
-    }
+}
 
     public function downloadDocx(Request $request, $id)
     {

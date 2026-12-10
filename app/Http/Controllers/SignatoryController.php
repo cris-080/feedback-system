@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\SystemDataUpdated;
 use App\Http\Requests\ManageInstitutionalSignatoryRequest;
 use App\Http\Requests\UpdateDepartmentSignatoriesRequest;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Signatory;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Log;
 
 class SignatoryController extends Controller
 {
@@ -20,25 +22,21 @@ class SignatoryController extends Controller
     public function saveDepartment(UpdateDepartmentSignatoriesRequest $request): RedirectResponse
     {
         $validated = $request->validated();
-        $isAdmin = $this->isAdminRole();
-        $departmentId = (int) $validated['department_id'];
 
-        Signatory::upsertDepartmentSignatories(
-            $departmentId,
+        Signatory::upsertGlobalSignatories(
             $validated,
-            $isAdmin,
             auth()->id()
         );
-
-        $departmentName = Department::where('department_id', $departmentId)->value('department_name') ?? "Department #{$departmentId}";
 
         AuditLog::logAction(
             'Updated',
             'Report Signatories',
-            "Updated report signatories for {$departmentName}."
+            'Updated global report signatories across all offices and reports.'
         );
 
-        return back()->with('success', "Signatories for {$departmentName} saved successfully.");
+        $this->broadcastSafe('all', null);
+
+        return back()->with('success', 'Global report signatories saved across all offices and reports.');
     }
 
     public function savePresident(ManageInstitutionalSignatoryRequest $request): RedirectResponse
@@ -56,6 +54,8 @@ class SignatoryController extends Controller
             'Report Signatories',
             'Updated University President signatory record.'
         );
+
+        $this->broadcastSafe('all', null);
 
         return back()->with('success', 'University President signatory updated successfully.');
     }
@@ -96,6 +96,8 @@ class SignatoryController extends Controller
             "Updated Program VP signatory: {$vp->full_name} ({$vp->designation})."
         );
 
+        $this->broadcastSafe('all', null);
+
         return back()->with('success', "Program VP \"{$vp->full_name}\" updated.");
     }
 
@@ -119,6 +121,17 @@ class SignatoryController extends Controller
             "Removed Program VP signatory: {$vpName}."
         );
 
+        $this->broadcastSafe('all', null);
+
         return back()->with('success', "Program VP \"{$vpName}\" removed.");
+    }
+
+    private function broadcastSafe(string $targetRole, $departmentId = null): void
+    {
+        try {
+            event(new SystemDataUpdated($targetRole, $departmentId));
+        } catch (\Throwable $e) {
+            Log::warning("Signatory broadcast failed for {$targetRole}: " . $e->getMessage());
+        }
     }
 }

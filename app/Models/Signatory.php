@@ -50,175 +50,113 @@ class Signatory extends Model
         ];
     }
 
+    public static function getGlobalPayload(): array
+    {
+        $records = self::whereNull('department_id')
+            ->whereIn('role_key', [
+                self::ROLE_PREPARED_BY,
+                self::ROLE_REVIEWED_BY,
+                self::ROLE_ATTESTED_BY,
+                self::ROLE_PRESIDENT,
+            ])
+            ->orderBy('id', 'asc')
+            ->get()
+            ->keyBy('role_key');
+
+        return [
+            self::ROLE_PREPARED_BY => self::formatSlot($records->get(self::ROLE_PREPARED_BY), self::ROLE_PREPARED_BY),
+            self::ROLE_REVIEWED_BY => self::formatSlot($records->get(self::ROLE_REVIEWED_BY), self::ROLE_REVIEWED_BY),
+            self::ROLE_ATTESTED_BY => self::formatSlot($records->get(self::ROLE_ATTESTED_BY), self::ROLE_ATTESTED_BY),
+            self::ROLE_PRESIDENT   => self::formatSlot($records->get(self::ROLE_PRESIDENT), self::ROLE_PRESIDENT),
+        ];
+    }
+
     public static function resolveForDepartment(
-        ?int $departmentId,
+        ?int $departmentId = null,
         array $overrides = [],
         bool $allowInstitutionalOverrides = false
     ): array {
-        $preparedRecord = null;
-        $reviewedRecord = null;
-        $attestedRecord = null;
-
-        if ($departmentId !== null) {
-            $deptSignatories = self::where('department_id', $departmentId)
-                ->whereIn('role_key', [self::ROLE_PREPARED_BY, self::ROLE_REVIEWED_BY])
-                ->get()
-                ->keyBy('role_key');
-
-            $preparedRecord = $deptSignatories->get(self::ROLE_PREPARED_BY);
-            $reviewedRecord = $deptSignatories->get(self::ROLE_REVIEWED_BY);
-
-            $department = Department::with('vpSignatory')->find($departmentId);
-            if ($department?->vpSignatory && $department->vpSignatory->role_key === self::ROLE_ATTESTED_BY) {
-                $attestedRecord = $department->vpSignatory;
-            }
-        }
-
-        $presidentRecord = self::whereNull('department_id')
-            ->where('role_key', self::ROLE_PRESIDENT)
-            ->first();
-
-        $resolved = [
-            self::ROLE_PREPARED_BY => self::formatSlot($preparedRecord, self::ROLE_PREPARED_BY),
-            self::ROLE_REVIEWED_BY => self::formatSlot($reviewedRecord, self::ROLE_REVIEWED_BY),
-            self::ROLE_ATTESTED_BY => self::formatSlot($attestedRecord, self::ROLE_ATTESTED_BY),
-            self::ROLE_PRESIDENT   => self::formatSlot($presidentRecord, self::ROLE_PRESIDENT),
-        ];
-
-        $allowedOverrideKeys = $allowInstitutionalOverrides
-            ? [self::ROLE_PREPARED_BY, self::ROLE_REVIEWED_BY, self::ROLE_ATTESTED_BY, self::ROLE_PRESIDENT]
-            : [self::ROLE_PREPARED_BY, self::ROLE_REVIEWED_BY];
-
-        foreach ($allowedOverrideKeys as $roleKey) {
-            if (!isset($overrides[$roleKey]) || !is_array($overrides[$roleKey])) {
-                continue;
-            }
-
-            if (array_key_exists('full_name', $overrides[$roleKey])) {
-                $overrideName = trim((string) $overrides[$roleKey]['full_name']);
-                if ($overrideName !== '') {
-                    $resolved[$roleKey]['full_name'] = $overrideName;
-                }
-            }
-
-            if (array_key_exists('designation', $overrides[$roleKey])) {
-                $overrideDesignation = trim((string) $overrides[$roleKey]['designation']);
-                if ($overrideDesignation !== '') {
-                    $resolved[$roleKey]['designation'] = $overrideDesignation;
-                }
-            }
-        }
+        $global = self::getGlobalPayload();
 
         return [
             self::ROLE_PREPARED_BY => [
-                'full_name'   => $resolved[self::ROLE_PREPARED_BY]['full_name'],
-                'designation' => $resolved[self::ROLE_PREPARED_BY]['designation'],
+                'full_name'   => $global[self::ROLE_PREPARED_BY]['full_name'],
+                'designation' => $global[self::ROLE_PREPARED_BY]['designation'],
             ],
             self::ROLE_REVIEWED_BY => [
-                'full_name'   => $resolved[self::ROLE_REVIEWED_BY]['full_name'],
-                'designation' => $resolved[self::ROLE_REVIEWED_BY]['designation'],
+                'full_name'   => $global[self::ROLE_REVIEWED_BY]['full_name'],
+                'designation' => $global[self::ROLE_REVIEWED_BY]['designation'],
             ],
             self::ROLE_ATTESTED_BY => [
-                'full_name'   => $resolved[self::ROLE_ATTESTED_BY]['full_name'],
-                'designation' => $resolved[self::ROLE_ATTESTED_BY]['designation'],
+                'full_name'   => $global[self::ROLE_ATTESTED_BY]['full_name'],
+                'designation' => $global[self::ROLE_ATTESTED_BY]['designation'],
             ],
             self::ROLE_PRESIDENT => [
-                'full_name'   => $resolved[self::ROLE_PRESIDENT]['full_name'],
-                'designation' => $resolved[self::ROLE_PRESIDENT]['designation'],
+                'full_name'   => $global[self::ROLE_PRESIDENT]['full_name'],
+                'designation' => $global[self::ROLE_PRESIDENT]['designation'],
             ],
         ];
     }
 
     public static function getManagementPayloadForAdmin(): array
     {
-        $president = self::whereNull('department_id')
-            ->where('role_key', self::ROLE_PRESIDENT)
-            ->first();
+        $global = self::getGlobalPayload();
 
-        $vps = self::whereNull('department_id')
-            ->where('role_key', self::ROLE_ATTESTED_BY)
-            ->orderBy('full_name', 'asc')
-            ->get(['id', 'full_name', 'designation'])
-            ->map(fn ($vp) => [
-                'id'          => $vp->id,
-                'full_name'   => $vp->full_name,
-                'designation' => $vp->designation ?: self::defaultDesignation(self::ROLE_ATTESTED_BY),
-            ])
-            ->values()
-            ->all();
-
-        $deptRecords = self::whereNotNull('department_id')
-            ->whereIn('role_key', [self::ROLE_PREPARED_BY, self::ROLE_REVIEWED_BY])
-            ->get()
-            ->groupBy('department_id');
-
-        $departments = Department::with('vpSignatory')
-            ->orderBy('department_name', 'asc')
-            ->get(['department_id', 'department_name', 'vp_signatory_id']);
+        $departments = Department::orderBy('department_name', 'asc')
+            ->get(['department_id', 'department_name']);
 
         $byDepartment = [];
         foreach ($departments as $dept) {
-            $records = ($deptRecords->get($dept->department_id) ?? collect())->keyBy('role_key');
-
             $byDepartment[(string) $dept->department_id] = [
                 'department_id'   => $dept->department_id,
                 'department_name' => $dept->department_name,
-                'vp_signatory_id' => $dept->vp_signatory_id,
-                'prepared_by'     => self::formatSlot($records->get(self::ROLE_PREPARED_BY), self::ROLE_PREPARED_BY),
-                'reviewed_by'     => self::formatSlot($records->get(self::ROLE_REVIEWED_BY), self::ROLE_REVIEWED_BY),
-                'attested_by'     => self::formatSlot($dept->vpSignatory, self::ROLE_ATTESTED_BY),
+                'vp_signatory_id' => $global[self::ROLE_ATTESTED_BY]['id'],
+                'prepared_by'     => $global[self::ROLE_PREPARED_BY],
+                'reviewed_by'     => $global[self::ROLE_REVIEWED_BY],
+                'attested_by'     => $global[self::ROLE_ATTESTED_BY],
             ];
         }
 
-        return [
-            'president'    => self::formatSlot($president, self::ROLE_PRESIDENT),
-            'vps'          => $vps,
+        return array_merge($global, [
+            'vps'          => $global[self::ROLE_ATTESTED_BY]['full_name'] !== '' ? [$global[self::ROLE_ATTESTED_BY]] : [],
             'byDepartment' => $byDepartment,
-        ];
+        ]);
     }
 
-    public static function getManagementPayloadForFocalPerson(int $departmentId): array
+    public static function getManagementPayloadForFocalPerson(?int $departmentId = null): array
     {
-        $department = Department::with('vpSignatory')->find($departmentId);
+        $departmentName = $departmentId
+            ? (Department::where('department_id', $departmentId)->value('department_name') ?? 'My Department')
+            : 'All Departments';
 
-        $records = self::where('department_id', $departmentId)
-            ->whereIn('role_key', [self::ROLE_PREPARED_BY, self::ROLE_REVIEWED_BY])
-            ->get()
-            ->keyBy('role_key');
-
-        $president = self::whereNull('department_id')
-            ->where('role_key', self::ROLE_PRESIDENT)
-            ->first();
-
-        return [
+        return array_merge(self::getGlobalPayload(), [
             'department_id'   => $departmentId,
-            'department_name' => $department?->department_name ?? 'My Department',
-            'prepared_by'     => self::formatSlot($records->get(self::ROLE_PREPARED_BY), self::ROLE_PREPARED_BY),
-            'reviewed_by'     => self::formatSlot($records->get(self::ROLE_REVIEWED_BY), self::ROLE_REVIEWED_BY),
-            'attested_by'     => self::formatSlot($department?->vpSignatory, self::ROLE_ATTESTED_BY),
-            'president'       => self::formatSlot($president, self::ROLE_PRESIDENT),
-        ];
+            'department_name' => $departmentName,
+        ]);
     }
 
-    public static function upsertDepartmentSignatories(
-        int $departmentId,
-        array $data,
-        bool $canAssignVp,
-        ?int $userId
-    ): void {
-        DB::transaction(function () use ($departmentId, $data, $canAssignVp, $userId) {
-            foreach ([self::ROLE_PREPARED_BY, self::ROLE_REVIEWED_BY] as $roleKey) {
+    public static function upsertGlobalSignatories(array $data, ?int $userId): void
+    {
+        DB::transaction(function () use ($data, $userId) {
+            $roles = [
+                self::ROLE_PREPARED_BY,
+                self::ROLE_REVIEWED_BY,
+                self::ROLE_ATTESTED_BY,
+                self::ROLE_PRESIDENT,
+            ];
+
+            foreach ($roles as $roleKey) {
                 $fullName = trim((string) ($data[$roleKey]['full_name'] ?? ''));
                 $designation = trim((string) ($data[$roleKey]['designation'] ?? ''));
 
                 if ($fullName === '') {
-                    self::where('department_id', $departmentId)
+                    self::whereNull('department_id')
                         ->where('role_key', $roleKey)
                         ->delete();
                 } else {
                     self::updateOrCreate(
                         [
-                            'department_id' => $departmentId,
+                            'department_id' => null,
                             'role_key'      => $roleKey,
                         ],
                         [
@@ -230,23 +168,9 @@ class Signatory extends Model
                 }
             }
 
-            if ($canAssignVp && array_key_exists('vp_signatory_id', $data)) {
-                $vpId = $data['vp_signatory_id'] ?: null;
-
-                if ($vpId !== null) {
-                    $validVp = self::where('id', $vpId)
-                        ->whereNull('department_id')
-                        ->where('role_key', self::ROLE_ATTESTED_BY)
-                        ->exists();
-
-                    if (!$validVp) {
-                        $vpId = null;
-                    }
-                }
-
-                Department::where('department_id', $departmentId)
-                    ->update(['vp_signatory_id' => $vpId]);
-            }
+            // Clean up legacy per-department signatory rows so all offices read the global set
+            self::whereNotNull('department_id')->delete();
+            Department::whereNotNull('vp_signatory_id')->update(['vp_signatory_id' => null]);
         });
     }
 

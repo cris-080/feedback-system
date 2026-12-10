@@ -100,6 +100,54 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
 
     const hasActiveFilters = Boolean(searchQuery || roleFilter || moduleFilter || dateFrom || dateTo);
 
+    const parseLogDate = (value) => {
+        if (!value) return null;
+        if (typeof value === 'string') {
+            const trimmed = value.trim();
+            const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+            const normalized = hasTimezone ? trimmed : `${trimmed.replace(' ', 'T')}Z`;
+            const parsed = new Date(normalized);
+            if (!Number.isNaN(parsed.getTime())) return parsed;
+        }
+        const fallback = new Date(value);
+        return Number.isNaN(fallback.getTime()) ? null : fallback;
+    };
+
+    const formatLogDate = (value) => {
+        const date = parseLogDate(value);
+        if (!date) return '—';
+        return date.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            timeZone: 'Asia/Manila',
+        });
+    };
+
+    const formatLogTime = (value) => {
+        const date = parseLogDate(value);
+        if (!date) return '—';
+        return date.toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'Asia/Manila',
+        });
+    };
+
+    const formatLogDateTime = (value) => {
+        const date = parseLogDate(value);
+        if (!date) return '—';
+        return date.toLocaleString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            timeZone: 'Asia/Manila',
+        });
+    };
+
     const getActionBadge = (action) => {
         const normalized = (action || '').toLowerCase();
         if (normalized.includes('create') || normalized.includes('publish')) {
@@ -322,18 +370,11 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
                                                 <tr key={log.log_id} className="hover:bg-gray-50/80 transition-colors group">
                                                     <td className="px-5 py-3.5 text-gray-600">
                                                         <div className="font-semibold text-gray-800 truncate">
-                                                            {new Date(log.created_at).toLocaleDateString('en-US', {
-                                                                month: 'short',
-                                                                day: 'numeric',
-                                                                year: 'numeric'
-                                                            })}
+                                                            {formatLogDate(log.created_at)}
                                                         </div>
                                                         <div className="text-[11px] text-gray-400 flex items-center gap-1.5 mt-0.5 truncate">
                                                             <span>
-                                                                {new Date(log.created_at).toLocaleTimeString('en-US', {
-                                                                    hour: '2-digit',
-                                                                    minute: '2-digit'
-                                                                })}
+                                                                {formatLogTime(log.created_at)}
                                                             </span>
                                                             {log.ip_address && (
                                                                 <>
@@ -441,13 +482,7 @@ export default function AuditLogs({ logs, modules = [], filters = {} }) {
                                 <div>
                                     <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block mb-1">Timestamp</span>
                                     <p className="font-semibold text-gray-800">
-                                        {new Date(selectedLog.created_at).toLocaleString()}
-                                    </p>
-                                </div>
-                                <div>
-                                    <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 block mb-1">Client IP Address</span>
-                                    <p className="font-mono text-gray-700 bg-gray-100 px-2 py-0.5 rounded inline-block">
-                                        {selectedLog.ip_address || 'Not Recorded'}
+                                        {formatLogDateTime(selectedLog.created_at)}
                                     </p>
                                 </div>
                             </div>

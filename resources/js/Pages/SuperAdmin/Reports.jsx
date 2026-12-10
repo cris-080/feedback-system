@@ -435,6 +435,25 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
         return () => clearTimeout(delayDebounce);
     }, [archiveSearch, deptFilter, presetFilter, typeFilter, statusFilter, sortBy]);
 
+    // Real-time updates for incoming Focal Person submissions, recalls, and status changes
+    useEffect(() => {
+        if (!window.Echo) return;
+
+        const channel = window.Echo.private('fms-updates');
+
+        const handleSystemUpdate = (e) => {
+            if (['all', 'superadmin', 'feedbackcommittee'].includes(e?.targetRole)) {
+                router.reload({ only: ['reports', 'counts'], preserveScroll: true });
+            }
+        };
+
+        channel.listen('SystemDataUpdated', handleSystemUpdate);
+
+        return () => {
+            channel.stopListening('SystemDataUpdated', handleSystemUpdate);
+        };
+    }, []);
+
     const filteredArchive = reports?.data || [];
 
     return (

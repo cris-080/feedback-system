@@ -106,8 +106,15 @@ export default function FeedbackIndex({ form, departmentName, serviceProviders =
             Swal.fire({ title: 'Required Field Missing', text: 'Please provide the Date of Transaction.', icon: 'warning', confirmButtonColor: '#1E6031' });
             return false;
         }
-        if (!data.email_address || data.email_address.trim() === '') {
-            Swal.fire({ title: 'Required Field Missing', text: 'Please provide a valid Email Address.', icon: 'warning', confirmButtonColor: '#1E6031' });
+        const trimmedEmail = (data.email_address || '').trim();
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+        if (!trimmedEmail || !emailRegex.test(trimmedEmail)) {
+            Swal.fire({
+                title: 'Invalid Email Address',
+                text: 'Please enter a valid email address (e.g., name@example.com).',
+                icon: 'warning',
+                confirmButtonColor: '#1E6031'
+            });
             return false;
         }
 
@@ -367,7 +374,7 @@ export default function FeedbackIndex({ form, departmentName, serviceProviders =
                 </div>
 
                {/* 2. MAIN SCROLLING FORM BODY */}
-                <form onSubmit={submitFeedback} className="flex-1 flex flex-col justify-between overflow-y-auto">
+                <form onSubmit={submitFeedback} noValidate className="flex-1 flex flex-col justify-between overflow-y-auto">
                     <div className="p-4 sm:p-6 lg:p-8 space-y-10 max-w-5xl mx-auto w-full">
                         
                         <StepOne stepFields={steps[1] || []} form={form} data={data} setData={setData} handleAnswerChange={handleAnswerChange} departmentName={departmentName} serviceProviders={serviceProviders} ph_regions={ph_regions} steps={steps} />

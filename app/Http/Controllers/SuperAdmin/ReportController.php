@@ -174,9 +174,10 @@ class ReportController extends Controller
         ]);
 
         $validated['export_format'] = $validated['export_format'] ?? 'docx';
-        $validated['allow_institutional_signatory_overrides'] = true;
+        $validated['signatories'] = [];
+        $validated['allow_institutional_signatory_overrides'] = false;
 
-        $report = in_array($validated['department_id'], ['all_non_cc', 'all_cc']) 
+        $report = in_array($validated['department_id'], ['all_non_cc', 'all_cc'])
             ? $reportService->generateGlobalSnapshot($validated)
             : $reportService->generateLocalSnapshot($validated);
 
@@ -194,89 +195,112 @@ class ReportController extends Controller
         }
 
         AuditLog::logAction('Created', 'Reports', "Generated new report: {$report->report_data['metadata']['report_name']} (ID: {$report->id}).");
-        event(new SystemDataUpdated('superadmin', $validated['department_id']));
-        event(new SystemDataUpdated('feedbackcommittee', $validated['department_id']));
+$this->broadcastSafe('superadmin',$validated['department_id']);
+$this->broadcastSafe('feedbackcommittee',$validated['department_id']);
 
-        return redirect()->route($this->getRoutePrefix() . '.reports.index')
-            ->with('success', 'Report "' . $report->report_data['metadata']['report_name'] . '" compiled and saved to archive.');
+    return redirect()->route($this->getRoutePrefix() . '.reports.index')
+        ->with('success', 'Report "' . $report->report_data['metadata']['report_name'] . '" compiled and saved to archive.');
+}
+
+public function approve($id)
+{
+    $report = Report::where('id', $id)->where('status', 'Submitted')->firstOrFail();$report->status = 'Approved';
+
+    $reportData =$report->report_data ?? [];
+    unset($reportData['metadata']['return_remarks'], $reportData['metadata']['returned_at']);$reportData['metadata']['approved_at'] = now()->toDateTimeString();
+    $report->report_data =$reportData;
+    $report->save();
+
+    $reportName =$report->report_name ?? ($report->report_data['metadata']['report_name'] ?? "Report #{$report->id}");
+    AuditLog::logAction('Approved', 'Reports', "Approved departmental report: {$reportName}");
+
+    $this->broadcastSafe('focalperson',$report->department_id);
+    $this->broadcastSafe('superadmin',$report->department_id);
+    $this->broadcastSafe('feedbackcommittee',$report->department_id);
+
+    return back()->with('success', 'Report has been officially approved.');
+}
+
+public function returnToSender(Request $request,$id)
+{
+    $request->validate(['remarks' => 'required|string']);
+
+    $report = Report::where('id', $id)->where('status', 'Submitted')->firstOrFail();$report->status = 'Returned';
+
+    $reportData =$report->report_data ?? [];
+    $reportData['metadata']['return_remarks'] = $request->input('remarks');$reportData['metadata']['returned_at'] = now()->toDateTimeString();
+    $report->report_data =$reportData;
+    $report->save();
+
+    $reportName =$report->report_name ?? ($report->report_data['metadata']['report_name'] ?? "Report #{$report->id}");
+    AuditLog::logAction('Returned', 'Reports', "Returned report '{$reportName}' to Focal Person for revisions.");
+
+    $this->broadcastSafe('focalperson',$report->department_id);
+    $this->broadcastSafe('superadmin',$report->department_id);
+    $this->broadcastSafe('feedbackcommittee',$report->department_id);
+
+    return back()->with('success', 'Report returned to Focal Person successfully.');
+}
+
+public function destroy($id)
+{
+    $report = Report::findOrFail($id);
+    $reportName =$report->report_name ?? ($report->report_data['metadata']['report_name'] ?? 'Unnamed Report');$report->archiveReport();
+    
+    AuditLog::logAction('Deleted', 'Reports', "Deleted report from archive: {$reportName} (ID: {$id}).");
+    $this->broadcastReportMutation($report->department_id);
+
+    return back()->with('success', 'Report removed from active archive.');
+}
+
+public function restore($id)
+{
+    $report = Report::findOrFail($id);$report->restoreFromArchive();
+
+    $reportName = $report->report_name ?? ($report->report_data['metadata']['report_name'] ?? 'Unnamed Report');
+    AuditLog::logAction('Restored', 'Reports', "Restored report from archive: {$reportName} (ID: {$id}).");
+    $this->broadcastReportMutation($report->department_id);
+
+    return back()->with('success', 'Report successfully restored to active dashboards.');
+}
+
+public function forceDelete($id)
+{
+    $report = Report::findOrFail($id);
+    $departmentId =$report->department_id;
+    $reportName = $report->report_name ?? ($report->report_data['metadata']['report_name'] ?? 'Unnamed Report');
+
+    if (File::exists(storage_path("app/reports/{$report->id}.pdf"))) {
+        File::delete(storage_path("app/reports/{$report->id}.pdf"));
+    }
+    if (File::exists(storage_path("app/reports/{$report->id}.docx"))) {
+        File::delete(storage_path("app/reports/{$report->id}.docx"));
     }
 
-    public function approve($id)
-    {
-        $report = Report::where('id', $id)->where('status', 'Submitted')->firstOrFail();
-        $report->status = 'Approved';
-        $report->save();
+    $report->delete();
+    AuditLog::logAction('Permanently Deleted', 'Reports', "Force-deleted report and removed physical files: {$reportName} (ID: {$id}).");
+    $this->broadcastReportMutation($departmentId);
 
-        $reportName = $report->report_name ?? ($report->report_data['metadata']['report_name'] ?? "Report #{$report->id}");
-        AuditLog::logAction('Approved', 'Reports', "Approved departmental report: {$reportName}");
+    return back()->with('success', 'Report and all associated files permanently erased.');
+}
 
-        event(new SystemDataUpdated('focalperson', $report->department_id));
-        event(new SystemDataUpdated('superadmin', $report->department_id));
-        event(new SystemDataUpdated('feedbackcommittee', $report->department_id));
-
-        return back()->with('success', 'Report has been officially approved.');
+private function broadcastReportMutation($departmentId): void
+{
+    if (!is_null($departmentId)) {
+        $this->broadcastSafe('focalperson',$departmentId);
     }
+    $this->broadcastSafe('superadmin',$departmentId);
+    $this->broadcastSafe('feedbackcommittee',$departmentId);
+}
 
-    public function returnToSender(Request $request, $id)
-    {
-        $request->validate(['remarks' => 'required|string']);
-
-        $report = Report::where('id', $id)->where('status', 'Submitted')->firstOrFail();
-        $report->status = 'Returned';
-
-        $reportData = $report->report_data;
-        $reportData['metadata']['return_remarks'] = $request->input('remarks');
-        $reportData['metadata']['returned_at'] = now()->toDateTimeString();
-        $report->report_data = $reportData;
-        $report->save();
-
-        $reportName = $report->report_name ?? ($report->report_data['metadata']['report_name'] ?? "Report #{$report->id}");
-        AuditLog::logAction('Returned', 'Reports', "Returned report '{$reportName}' to Focal Person for revisions.");
-
-        event(new SystemDataUpdated('focalperson', $report->department_id));
-        event(new SystemDataUpdated('superadmin', $report->department_id));
-        event(new SystemDataUpdated('feedbackcommittee', $report->department_id));
-
-        return back()->with('success', 'Report returned to Focal Person successfully.');
+private function broadcastSafe(string $targetRole,$departmentId = null): void
+{
+    try {
+        event(new SystemDataUpdated($targetRole,$departmentId));
+    } catch (\Throwable $e) {
+        \Illuminate\Support\Facades\Log::warning("Broadcast failed for {$targetRole}: " . $e->getMessage());
     }
-
-    public function destroy($id)
-    {
-        $report = Report::findOrFail($id);
-        $reportName = $report->report_name ?? ($report->report_data['metadata']['report_name'] ?? 'Unnamed Report');
-        
-        $report->archiveReport();
-        
-        AuditLog::logAction('Deleted', 'Reports', "Deleted report from archive: {$reportName} (ID: {$id}).");
-        return back()->with('success', 'Report removed from active archive.');
-    }
-
-    public function restore($id)
-    {
-        $report = Report::findOrFail($id);
-        $report->restoreFromArchive();
-
-        $reportName = $report->report_name ?? ($report->report_data['metadata']['report_name'] ?? 'Unnamed Report');
-        AuditLog::logAction('Restored', 'Reports', "Restored report from archive: {$reportName} (ID: {$id}).");
-        return back()->with('success', 'Report successfully restored to active dashboards.');
-    }
-
-    public function forceDelete($id)
-    {
-        $report = Report::findOrFail($id);
-        $reportName = $report->report_name ?? ($report->report_data['metadata']['report_name'] ?? 'Unnamed Report');
-
-        if (File::exists(storage_path("app/reports/{$report->id}.pdf"))) {
-            File::delete(storage_path("app/reports/{$report->id}.pdf"));
-        }
-        if (File::exists(storage_path("app/reports/{$report->id}.docx"))) {
-            File::delete(storage_path("app/reports/{$report->id}.docx"));
-        }
-
-        $report->delete();
-        AuditLog::logAction('Permanently Deleted', 'Reports', "Force-deleted report and removed physical files: {$reportName} (ID: {$id}).");
-        return back()->with('success', 'Report and all associated files permanently erased.');
-    }
+}
 
     public function downloadDocx(Request $request, $id)
     {

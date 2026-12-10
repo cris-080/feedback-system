@@ -15,33 +15,25 @@ class UpdateDepartmentSignatoriesRequest extends FormRequest
 
         $role = strtolower(trim((string) ($user->role ?? '')));
 
-        if (in_array($role, ['superadmin', 'feedback committee', 'feedbackcommittee'], true)) {
-            return true;
-        }
-
-        // Focal Persons may only edit their own department and cannot assign Program VPs or institutional roles
-        if (!$user->department_id) {
-            return false;
-        }
-
-        if ($this->has('vp_signatory_id') || $this->has('attested_by') || $this->has('president')) {
-            return false;
-        }
-
-        return (int) $this->input('department_id') === (int) $user->department_id;
+        return in_array($role, ['superadmin', 'feedback committee', 'feedbackcommittee'], true);
     }
 
     public function rules(): array
     {
         return [
-            'department_id'           => 'required|integer|exists:department,department_id',
+            'department_id'           => 'nullable|integer',
             'prepared_by'             => 'nullable|array',
             'prepared_by.full_name'   => 'nullable|string|max:255',
             'prepared_by.designation' => 'nullable|string|max:255',
             'reviewed_by'             => 'nullable|array',
             'reviewed_by.full_name'   => 'nullable|string|max:255',
             'reviewed_by.designation' => 'nullable|string|max:255',
-            'vp_signatory_id'         => 'nullable|integer|exists:signatories,id',
+            'attested_by'             => 'nullable|array',
+            'attested_by.full_name'   => 'nullable|string|max:255',
+            'attested_by.designation' => 'nullable|string|max:255',
+            'president'               => 'nullable|array',
+            'president.full_name'     => 'nullable|string|max:255',
+            'president.designation'   => 'nullable|string|max:255',
         ];
     }
 }
