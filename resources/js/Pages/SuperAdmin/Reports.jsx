@@ -27,6 +27,10 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
     const [isSignatoryModalOpen, setIsSignatoryModalOpen] = useState(false);
     const [showSignatoryOverrides, setShowSignatoryOverrides] = useState(false);
     const [isTableLoading, setIsTableLoading] = useState(false);
+    const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+    const [readiness, setReadiness] = useState(null);
+    const [isCheckingReadiness, setIsCheckingReadiness] = useState(false);
+    const [readinessError, setReadinessError] = useState('');
     const showTableSkeleton = useDelayedLoading(isTableLoading, 150);
     const isInitialMount = useRef(true);
 
@@ -269,10 +273,113 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
         }
     };
 
-   const handleCompile = (e) => {
-        e.preventDefault();
-        
-        // Show a blocking loading screen that cannot be closed
+   const isGlobalTarget = data.department_id === 'all_cc' || data.department_id === 'all_non_cc';
+    const isFullYearRange =
+        selectedPreset === 'FULL' ||
+        Boolean(
+            data.start_date &&
+            data.end_date &&
+            data.start_date.endsWith('-01-01') &&
+            data.end_date.endsWith('-12-31')
+        );
+
+    const escapeHtml = (str) =>
+        String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+
+    const getReportsEndpoint = (action) => {
+        try {
+            return route(`${routePrefix}.reports.${action}`);
+        } catch {
+            const base = routePrefix === 'feedback_committee' ? '/feedback-committee' : '/superadmin';
+            return `${base}/reports/${action}`;
+        }
+    };
+
+    const postJson = async (url, payload) => {
+        if (window.axios) {
+            const res = await window.axios.post(url, payload);
+            return res.data;
+        }
+
+        const metaToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const xsrfCookie = document.cookie
+            .split('; ')
+            .find((row) => row.startsWith('XSRF-TOKEN='))
+            ?.split('=')[1];
+
+        const headers = {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+        };
+
+        if (metaToken) {
+            headers['X-CSRF-TOKEN'] = metaToken;
+        } else if (xsrfCookie) {
+            headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrfCookie);
+        }
+
+        const res = await fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers,
+            body: JSON.stringify(payload),
+        });
+
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+        return res.json();
+    };
+
+    // Live submission readiness check when University-Wide target + date range are chosen
+    useEffect(() => {
+        if (!isModalOpen || !isGlobalTarget || !data.start_date || !data.end_date || data.end_date < data.start_date) {
+            setReadiness(null);
+            setReadinessError('');
+            setIsCheckingReadiness(false);
+            return;
+        }
+
+        let cancelled = false;
+        setIsCheckingReadiness(true);
+        setReadinessError('');
+
+        const timer = setTimeout(async () => {
+            try {
+                const result = await postJson(getReportsEndpoint('readiness'), {
+                    department_id: data.department_id,
+                    start_date: data.start_date,
+                    end_date: data.end_date,
+                    report_type: data.report_type,
+                });
+                if (!cancelled) {
+                    setReadiness(result);
+                    setReadinessError('');
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    setReadiness(null);
+                    setReadinessError(err?.message || 'Unable to load readiness status.');
+                }
+            } finally {
+                if (!cancelled) setIsCheckingReadiness(false);
+            }
+        }, 250);
+
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [isModalOpen, isGlobalTarget, data.department_id, data.start_date, data.end_date, data.report_type]);
+
+    const executeReportGeneration = (coverageSummary = '') => {
+        setIsSubmittingReport(true);
+
         Swal.fire({
             title: 'Compiling Report Data...',
             html: 'Aggregating metrics and exporting official documents.<br><br><span class="text-sm font-bold text-[#009639]">This may take up to 30 seconds. Please do not close this window.</span>',
@@ -281,43 +388,182 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
             showConfirmButton: false,
             didOpen: () => {
                 Swal.showLoading();
-            }
+            },
         });
 
-        post(route(`${routePrefix}.reports.generate`), {
-            preserveScroll: true,
-            onSuccess: (page) => {
-                if (page.props?.flash?.error) {
+        router.post(
+            route(`${routePrefix}.reports.generate`),
+            {
+                ...data,
+                coverage_summary: coverageSummary,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    if (page.props?.flash?.error) {
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'No Report Generated',
+                            text: page.props.flash.error,
+                            confirmButtonColor: '#dc2626',
+                        });
+                        return;
+                    }
+
+                    setData('report_name', '');
+                    closeModal();
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Report Generated!',
+                        text: 'The report and its PDF files are now instantly available for download.',
+                        timer: 3000,
+                        showConfirmButton: false,
+                    });
+                },
+                onError: (err) => {
+                    const message = err.error || Object.values(err)[0] || 'Please check your inputs and try again.';
                     Swal.fire({
                         icon: 'warning',
                         title: 'No Report Generated',
-                        text: page.props.flash.error,
+                        text: message,
                         confirmButtonColor: '#dc2626',
                     });
-                    return;
-                }
+                },
+                onFinish: () => setIsSubmittingReport(false),
+            }
+        );
+    };
 
-                setData('report_name', '');
-                closeModal(); // Smoothly close the modal on success
-
-                Swal.fire({
-                    icon: 'success',
-                    title: 'Report Generated!',
-                    text: 'The report and its PDF files are now instantly available for download.',
-                    timer: 3000,
-                    showConfirmButton: false,
-                });
-            },
-            onError: (err) => {
-                const message = err.error || Object.values(err)[0] || 'Please check your inputs and try again.';
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'No Report Generated',
-                    text: message,
-                    confirmButtonColor: '#dc2626',
-                });
-            },
+    const handleBatchGenerateDrafts = async () => {
+        Swal.fire({
+            title: 'Generating Missing Drafts...',
+            html: 'Compiling departmental draft reports for active offices without a report yet.',
+            allowOutsideClick: false,
+            allowEscapeKey: false,
+            showConfirmButton: false,
+            didOpen: () => Swal.showLoading(),
         });
+
+        try {
+            const res = await postJson(getReportsEndpoint('batch-drafts'), {
+                department_id: data.department_id,
+                start_date: data.start_date,
+                end_date: data.end_date,
+                report_type: data.report_type,
+            });
+
+            if (res?.readiness) {
+                setReadiness(res.readiness);
+            }
+
+            router.reload({ only: ['reports', 'counts'], preserveScroll: true });
+
+            Swal.fire({
+                icon: 'success',
+                title: 'Missing Drafts Generated',
+                text: res?.message || 'Departmental drafts are now saved in the archive.',
+                confirmButtonColor: '#009639',
+            });
+        } catch {
+            Swal.fire({
+                icon: 'error',
+                title: 'Batch Generation Failed',
+                text: 'Unable to generate missing departmental drafts. Please try again.',
+                confirmButtonColor: '#dc2626',
+            });
+        }
+    };
+
+    const handleCompile = async (e) => {
+        e.preventDefault();
+
+        if (!isGlobalTarget) {
+            executeReportGeneration('');
+            return;
+        }
+
+        let currentReadiness = readiness;
+        if (!currentReadiness && data.start_date && data.end_date) {
+            try {
+                currentReadiness = await postJson(getReportsEndpoint('readiness'), {
+                    department_id: data.department_id,
+                    start_date: data.start_date,
+                    end_date: data.end_date,
+                    report_type: data.report_type,
+                });
+                setReadiness(currentReadiness);
+            } catch {
+                currentReadiness = null;
+            }
+        }
+
+        if (!currentReadiness || currentReadiness.incomplete_count === 0) {
+            executeReportGeneration(currentReadiness?.coverage_summary || '');
+            return;
+        }
+
+        const listBorderClass = isFullYearRange ? 'border-red-200 bg-red-50/60' : 'border-amber-200 bg-amber-50/60';
+        const headerTextClass = isFullYearRange ? 'text-red-700' : 'text-amber-800';
+        const badgeClass = isFullYearRange
+            ? 'bg-red-100 text-red-800 border-red-200'
+            : 'bg-amber-100 text-amber-800 border-amber-200';
+
+        const officeItemsHtml = currentReadiness.incomplete
+            .map(
+                (office) => `
+                    <li class="flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-lg bg-white border ${isFullYearRange ? 'border-red-100' : 'border-amber-100'} text-xs">
+                        <span class="font-semibold text-gray-800 text-left">${escapeHtml(office.department_name)} <span class="text-gray-400 font-normal">(${office.response_count} ${office.response_count === 1 ? 'response' : 'responses'})</span></span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${badgeClass}">${escapeHtml(office.status)}</span>
+                    </li>
+                `
+            )
+            .join('');
+
+        const hasMissingDrafts = (currentReadiness.missing_draft_count || 0) > 0;
+        const hasPendingReview = (currentReadiness.pending_review_count || 0) > 0;
+
+        const result = await Swal.fire({
+            icon: isFullYearRange ? 'error' : 'warning',
+            title: isFullYearRange
+                ? 'Full-Year Departmental Sign-Offs Incomplete'
+                : 'Some Active Offices Are Not Yet Approved',
+            html: `
+                <div class="text-left space-y-3 mt-1">
+                    <p class="text-xs ${headerTextClass} font-medium leading-relaxed">
+                        ${
+                            isFullYearRange
+                                ? `<strong>${currentReadiness.incomplete_count}</strong> of <strong>${currentReadiness.active_total}</strong> active offices do not have an approved year-end report yet. Institutional ARTA totals may lack departmental sign-off.`
+                                : `<strong>${currentReadiness.approved_count}</strong> of <strong>${currentReadiness.active_total}</strong> active offices are approved, while <strong>${currentReadiness.incomplete_count}</strong> still have unapproved feedback data:`
+                        }
+                    </p>
+                    <ul class="max-h-44 overflow-y-auto space-y-1.5 p-2 rounded-xl border ${listBorderClass}">
+                        ${officeItemsHtml}
+                    </ul>
+                    <p class="text-[11px] text-gray-500">
+                        Compiling now will record a coverage note inside the report metadata.
+                    </p>
+                </div>
+            `,
+            showDenyButton: hasMissingDrafts,
+            showCancelButton: true,
+            confirmButtonText: 'Compile Overall Report Anyway',
+            denyButtonText: `Batch-Generate Missing Drafts (${currentReadiness.missing_draft_count})`,
+            cancelButtonText: hasPendingReview ? 'Review Pending Submissions First' : 'Cancel',
+            confirmButtonColor: '#009639',
+            denyButtonColor: '#1d4ed8',
+            cancelButtonColor: '#6b7280',
+            width: '34rem',
+        });
+
+        if (result.isConfirmed) {
+            executeReportGeneration(currentReadiness.coverage_summary || '');
+        } else if (result.isDenied) {
+            await handleBatchGenerateDrafts();
+        } else if (result.dismiss === Swal.DismissReason.cancel && hasPendingReview) {
+            closeModal();
+            setPresetFilter('pending_review');
+        }
     };
 
 
@@ -954,8 +1200,109 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
                                         />
                                     </div>
                                 </div>
-                                {(errors.start_date || errors.end_date) && (
+                               {(errors.start_date || errors.end_date) && (
                                     <p className="text-xs text-red-500">{errors.start_date || errors.end_date}</p>
+                                )}
+
+                                {/* Live Departmental Submission Readiness Panel (University-Wide Targets) */}
+                                {isGlobalTarget && data.start_date && data.end_date && (
+                                    <div
+                                        className={`mt-2 p-3.5 rounded-xl border space-y-2.5 ${
+                                            isFullYearRange && (readiness?.incomplete_count || 0) > 0
+                                                ? 'bg-red-50/70 border-red-200'
+                                                : (readiness?.incomplete_count || 0) > 0
+                                                    ? 'bg-amber-50/70 border-amber-200'
+                                                    : 'bg-emerald-50/60 border-emerald-200'
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-700 flex items-center gap-1.5">
+                                                <i className="fa-solid fa-clipboard-check text-[#1E6031]"></i>
+                                                Departmental Submission Readiness
+                                            </span>
+                                            {isFullYearRange && (
+                                                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-red-100 text-red-800 border border-red-200">
+                                                    Full-Year Audit Check
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        {isCheckingReadiness ? (
+                                            <div className="text-xs text-gray-500 flex items-center gap-2 py-1">
+                                                <i className="fa-solid fa-spinner fa-spin text-[#009639]"></i>
+                                                <span>Checking office submission statuses...</span>
+                                            </div>
+                                        ) : readiness ? (
+                                            <>
+                                                <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                                        <i className="fa-solid fa-circle-check text-[10px]"></i>
+                                                        Approved ({readiness.approved_count})
+                                                    </span>
+                                                    <span
+                                                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border ${
+                                                            readiness.incomplete_count > 0
+                                                                ? isFullYearRange
+                                                                    ? 'bg-red-100 text-red-800 border-red-200'
+                                                                    : 'bg-amber-100 text-amber-800 border-amber-200'
+                                                                : 'bg-gray-100 text-gray-600 border-gray-200'
+                                                        }`}
+                                                    >
+                                                        <i className="fa-solid fa-triangle-exclamation text-[10px]"></i>
+                                                        Incomplete ({readiness.incomplete_count})
+                                                    </span>
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 border border-gray-200">
+                                                        <i className="fa-regular fa-circle text-[10px]"></i>
+                                                        No Activity ({readiness.no_activity_count})
+                                                    </span>
+                                                </div>
+
+                                                {readiness.incomplete_count > 0 ? (
+                                                    <div className="space-y-1.5">
+                                                        <p className={`text-[11px] font-medium ${isFullYearRange ? 'text-red-700' : 'text-amber-800'}`}>
+                                                            {isFullYearRange
+                                                                ? 'Unapproved offices for Full-Year institutional totals (highlighted for year-end review):'
+                                                                : 'Active offices with responses not yet approved:'}
+                                                        </p>
+                                                        <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
+                                                            {readiness.incomplete.map((office) => (
+                                                                <div
+                                                                    key={office.department_id}
+                                                                    className={`flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-white border text-[11px] ${
+                                                                        isFullYearRange ? 'border-red-200' : 'border-amber-200'
+                                                                    }`}
+                                                                >
+                                                                    <span className={`font-semibold truncate ${isFullYearRange ? 'text-red-900' : 'text-gray-800'}`}>
+                                                                        {office.department_name}{' '}
+                                                                        <span className="font-normal text-gray-400">
+                                                                            ({office.response_count} {office.response_count === 1 ? 'response' : 'responses'})
+                                                                        </span>
+                                                                    </span>
+                                                                    <span
+                                                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                                                            isFullYearRange
+                                                                                ? 'bg-red-100 text-red-800'
+                                                                                : 'bg-amber-100 text-amber-800'
+                                                                        }`}
+                                                                    >
+                                                                        {office.status}
+                                                                    </span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-[11px] text-emerald-700 font-medium">
+                                                        All active offices with feedback responses are officially approved for this period.
+                                                    </p>
+                                                )}
+                                            </>
+                                        ) : readinessError ? (
+                                            <p className="text-[11px] text-red-600 font-medium">
+                                                Could not load readiness check ({readinessError}). Please refresh the page (`Ctrl + F5`).
+                                            </p>
+                                        ) : null}
+                                    </div>
                                 )}
                             </div>
 
@@ -1009,10 +1356,10 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
                             <div className="pt-2">
                                 <button
                                     type="submit"
-                                    disabled={processing}
+                                    disabled={processing || isSubmittingReport}
                                     className="w-full bg-[#009639] hover:bg-[#1E6031] text-white py-2.5 px-4 rounded-lg font-bold text-sm transition shadow-sm disabled:opacity-50 flex items-center justify-center gap-2"
                                 >
-                                    {processing ? (
+                                    {processing || isSubmittingReport ? (
                                         <><i className="fa-solid fa-spinner fa-spin"></i> Compiling Report...</>
                                     ) : (
                                         <><i className="fa-solid fa-plus"></i> Compile & Save Report</>

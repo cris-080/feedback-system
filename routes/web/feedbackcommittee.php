@@ -21,6 +21,8 @@ Route::prefix('feedback-committee')->name('feedback_committee.')->group(function
 
     // Reports
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::post('/reports/readiness', [ReportController::class, 'checkReadiness'])->name('reports.readiness');
+    Route::post('/reports/batch-drafts', [ReportController::class, 'batchGenerateDrafts'])->name('reports.batch-drafts');
     Route::post('/reports/generate', [ReportController::class, 'generate'])->name('reports.generate');
     Route::get('/reports/{id}', [ReportController::class, 'show'])->name('reports.show');
     Route::patch('/reports/{id}/approve', [ReportController::class, 'approve'])->name('reports.approve');

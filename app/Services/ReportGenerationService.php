@@ -37,6 +37,16 @@ class ReportGenerationService
             return null; // Safety catch
         }
 
+        if (trim((string) ($validated['coverage_summary'] ?? '')) === '') {
+            $readiness = $this->checkGlobalReadiness(
+                $targetId,
+                $validated['start_date'],
+                $validated['end_date'],
+                $validated['report_type']
+            );
+            $validated['coverage_summary'] = $readiness['coverage_summary'] ?? '';
+        }
+
         return $this->processAndSave($query, $validated, $departmentName, null);
     }
 
@@ -60,6 +70,204 @@ class ReportGenerationService
         $departmentName = Department::where('department_id', $targetId)->value('department_name') ?? 'Unknown Department';
 
         return $this->processAndSave($query, $validated, $departmentName, $targetId);
+    }
+
+    /**
+     * Evaluates departmental report submission readiness for a University-Wide period.
+     */
+    public function checkGlobalReadiness(string $targetId, string $startDate, string $endDate, string $reportType): array
+    {
+        $deptQuery = Department::orderBy('department_name', 'asc');
+
+        if ($targetId === 'all_non_cc') {
+            $deptQuery->whereRaw("LOWER(TRIM(COALESCE(classification, ''))) IN ('non-cc', 'non_cc', 'noncc')");
+        } elseif ($targetId === 'all_cc') {
+            $deptQuery->whereRaw("LOWER(TRIM(COALESCE(classification, ''))) = 'cc'");
+        } else {
+            return [
+                'approved'            => [],
+                'incomplete'          => [],
+                'no_activity'         => [],
+                'approved_count'      => 0,
+                'incomplete_count'    => 0,
+                'no_activity_count'   => 0,
+                'active_total'        => 0,
+                'missing_draft_count' => 0,
+                'pending_review_count'=> 0,
+                'coverage_summary'    => '',
+            ];
+        }
+
+        $departments = $deptQuery->get(['department_id', 'department_name']);
+        $deptIds = $departments->pluck('department_id')->all();
+
+        if (empty($deptIds)) {
+            return [
+                'approved'            => [],
+                'incomplete'          => [],
+                'no_activity'         => [],
+                'approved_count'      => 0,
+                'incomplete_count'    => 0,
+                'no_activity_count'   => 0,
+                'active_total'        => 0,
+                'missing_draft_count' => 0,
+                'pending_review_count'=> 0,
+                'coverage_summary'    => '0 active offices found for selected classification.',
+            ];
+        }
+
+        $dateExpr = \Illuminate\Support\Facades\Schema::hasColumn('feedback', 'created_at')
+            ? 'DATE(COALESCE(feedback.submitted_at, feedback.created_at))'
+            : 'DATE(feedback.submitted_at)';
+
+        $responseCounts = DB::table('feedback')
+            ->join('forms', 'feedback.form_id', '=', 'forms.form_id')
+            ->whereIn('forms.department_id', $deptIds)
+            ->whereBetween(DB::raw($dateExpr), [$startDate, $endDate])
+            ->where('feedback.status', 'Valid')
+            ->groupBy('forms.department_id')
+            ->select('forms.department_id', DB::raw('COUNT(DISTINCT feedback.response_id) as total'))
+            ->pluck('total', 'department_id');
+
+        $reportQuery = Report::whereIn('department_id', $deptIds)
+            ->where('report_type', $reportType)
+            ->where('start_date', $startDate)
+            ->where('end_date', $endDate)
+            ->where(function ($q) {
+                $q->whereNull('report_data->metadata->is_deleted')
+                  ->orWhere('report_data->metadata->is_deleted', false);
+            });
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('reports', 'deleted_at')) {
+            $reportQuery->whereNull('deleted_at');
+        }
+
+        $reportsByDept = $reportQuery->get(['id', 'department_id', 'status'])->groupBy('department_id');
+
+        $statusPriority = [
+            'Approved'  => 4,
+            'Submitted' => 3,
+            'Returned'  => 2,
+            'Draft'     => 1,
+        ];
+
+        $approved = [];
+        $incomplete = [];
+        $noActivity = [];
+        $missingDraftCount = 0;
+        $pendingReviewCount = 0;
+
+        foreach ($departments as $dept) {
+            $dId = $dept->department_id;
+            $respCount = (int) ($responseCounts[$dId] ?? 0);
+
+            if ($respCount === 0) {
+                $noActivity[] = [
+                    'department_id'   => $dId,
+                    'department_name' => $dept->department_name,
+                    'response_count'  => 0,
+                    'status'          => 'No Activity',
+                ];
+                continue;
+            }
+
+            $deptReports = $reportsByDept->get($dId) ?? collect();
+            $bestReport = $deptReports
+                ->sortByDesc(fn ($r) => $statusPriority[$r->status] ?? 0)
+                ->first();
+
+            $status = $bestReport?->status ?? 'Not Compiled';
+
+            if ($status === 'Approved') {
+                $approved[] = [
+                    'department_id'   => $dId,
+                    'department_name' => $dept->department_name,
+                    'response_count'  => $respCount,
+                    'status'          => 'Approved',
+                ];
+            } else {
+                if ($status === 'Not Compiled') {
+                    $missingDraftCount++;
+                }
+                if ($status === 'Submitted') {
+                    $pendingReviewCount++;
+                }
+
+                $incomplete[] = [
+                    'department_id'   => $dId,
+                    'department_name' => $dept->department_name,
+                    'response_count'  => $respCount,
+                    'status'          => $status,
+                ];
+            }
+        }
+
+        $activeTotal = count($approved) + count($incomplete);
+        $scopeLabel = $targetId === 'all_cc' ? 'CC' : 'Non-CC';
+
+        if ($activeTotal === 0) {
+            $coverageSummary = "0 active {$scopeLabel} offices with responses in this period.";
+        } elseif (count($incomplete) === 0) {
+            $coverageSummary = count($approved) . " of {$activeTotal} active {$scopeLabel} offices approved.";
+        } else {
+            $pendingNames = collect($incomplete)
+                ->map(fn ($item) => "{$item['department_name']} ({$item['status']})")
+                ->implode(', ');
+            $coverageSummary = count($approved) . " of {$activeTotal} active {$scopeLabel} offices approved; " . count($incomplete) . " incomplete: {$pendingNames}.";
+        }
+
+        return [
+            'approved'             => $approved,
+            'incomplete'           => $incomplete,
+            'no_activity'          => $noActivity,
+            'approved_count'       => count($approved),
+            'incomplete_count'     => count($incomplete),
+            'no_activity_count'    => count($noActivity),
+            'active_total'         => $activeTotal,
+            'missing_draft_count'  => $missingDraftCount,
+            'pending_review_count' => $pendingReviewCount,
+            'coverage_summary'     => $coverageSummary,
+        ];
+    }
+
+    /**
+     * Batch-generates Draft reports for all active offices that have no report record yet.
+     */
+    public function batchGenerateMissingDrafts(array $validated): array
+    {
+        $readiness = $this->checkGlobalReadiness(
+            $validated['department_id'],
+            $validated['start_date'],
+            $validated['end_date'],
+            $validated['report_type']
+        );
+
+        $createdReports = [];
+
+        foreach ($readiness['incomplete'] as $office) {
+            if ($office['status'] !== 'Not Compiled') {
+                continue;
+            }
+
+            $localPayload = [
+                'department_id'                           => $office['department_id'],
+                'start_date'                              => $validated['start_date'],
+                'end_date'                                => $validated['end_date'],
+                'report_type'                             => $validated['report_type'],
+                'export_format'                           => 'pdf',
+                'signatories'                             => [],
+                'allow_institutional_signatory_overrides' => false,
+            ];
+
+            $report = $this->generateLocalSnapshot($localPayload);
+            if ($report) {
+                $report->status = 'Draft';
+                $report->save();
+                $createdReports[] = $report;
+            }
+        }
+
+        return $createdReports;
     }
 
     /**
@@ -260,15 +468,22 @@ class ReportGenerationService
             (bool) ($validated['allow_institutional_signatory_overrides'] ?? false)
         );
 
+        $metadata = [
+            'report_name'       => $customName !== '' ? $customName : $defaultTitle,
+            'department'        => $departmentName,
+            'period'            => $periodLabel,
+            'total_respondents' => $totalRespondents,
+            'type'              => $validated['report_type'],
+            'format'            => $validated['export_format'],
+        ];
+
+        $coverageSummary = trim((string) ($validated['coverage_summary'] ?? ''));
+        if ($coverageSummary !== '') {
+            $metadata['coverage_summary'] = $coverageSummary;
+        }
+
         $reportPayload = [
-            'metadata' => [
-                'report_name'       => $customName !== '' ? $customName : $defaultTitle,
-                'department'        => $departmentName,
-                'period'            => $periodLabel,
-                'total_respondents' => $totalRespondents,
-                'type'              => $validated['report_type'],
-                'format'            => $validated['export_format'],
-            ],
+            'metadata'           => $metadata,
             'signatories'        => $signatoriesSnapshot,
             'demographics'       => $demographics,
             'table2_data'        => $table2Data,

@@ -162,6 +162,7 @@ class ReportController extends Controller
             'end_date'                            => 'required|date|after_or_equal:start_date',
             'report_type'                         => 'required|in:cc,non-cc',
             'export_format'                       => 'nullable|in:pdf,excel,docx',
+            'coverage_summary'                    => 'nullable|string|max:2000',
             'signatories'                         => 'nullable|array',
             'signatories.prepared_by.full_name'   => 'nullable|string|max:255',
             'signatories.prepared_by.designation' => 'nullable|string|max:255',
@@ -200,6 +201,74 @@ $this->broadcastSafe('feedbackcommittee',$validated['department_id']);
 
     return redirect()->route($this->getRoutePrefix() . '.reports.index')
         ->with('success', 'Report "' . $report->report_data['metadata']['report_name'] . '" compiled and saved to archive.');
+}
+
+public function checkReadiness(Request $request, ReportGenerationService $reportService)
+{
+    $validated = $request->validate([
+        'department_id' => 'required|in:all_cc,all_non_cc',
+        'start_date'    => 'required|date',
+        'end_date'      => 'required|date|after_or_equal:start_date',
+        'report_type'   => 'required|in:cc,non-cc',
+    ]);
+
+    return response()->json(
+        $reportService->checkGlobalReadiness(
+            $validated['department_id'],
+            $validated['start_date'],
+            $validated['end_date'],
+            $validated['report_type']
+        )
+    );
+}
+
+public function batchGenerateDrafts(Request $request, ReportGenerationService $reportService)
+{
+    $validated = $request->validate([
+        'department_id' => 'required|in:all_cc,all_non_cc',
+        'start_date'    => 'required|date',
+        'end_date'      => 'required|date|after_or_equal:start_date',
+        'report_type'   => 'required|in:cc,non-cc',
+    ]);
+
+    $createdReports = $reportService->batchGenerateMissingDrafts($validated);
+
+    foreach ($createdReports as $report) {
+        try {
+            $this->documentService->compileDocuments($report);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error("Batch draft PDF pre-compile failed for Report {$report->id}: " . $e->getMessage());
+        }
+
+        if ($report->department_id) {
+            $this->broadcastSafe('focalperson', $report->department_id);
+        }
+    }
+
+    if (count($createdReports) > 0) {
+        AuditLog::logAction(
+            'Created',
+            'Reports',
+            'Batch-generated ' . count($createdReports) . " missing departmental draft report(s) ({$validated['start_date']} to {$validated['end_date']})."
+        );
+        $this->broadcastSafe('superadmin', null);
+        $this->broadcastSafe('feedbackcommittee', null);
+    }
+
+    $updatedReadiness = $reportService->checkGlobalReadiness(
+        $validated['department_id'],
+        $validated['start_date'],
+        $validated['end_date'],
+        $validated['report_type']
+    );
+
+    return response()->json([
+        'generated_count' => count($createdReports),
+        'message'         => count($createdReports) > 0
+            ? 'Generated ' . count($createdReports) . ' missing departmental draft report(s).'
+            : 'No uncompiled active offices required new drafts.',
+        'readiness'       => $updatedReadiness,
+    ]);
 }
 
 public function approve($id)
