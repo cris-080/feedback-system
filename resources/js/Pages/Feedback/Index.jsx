@@ -87,12 +87,10 @@ export default function FeedbackIndex({ form, departmentName, serviceProviders =
     }, [status, isQR, hasStarted]);
 
     useEffect(() => {
-        if (!isQR) return; 
-        if (status === 'submitted') {
-            // Redirect removed as requested. User will simply see the Thank You page
-            // and can close the tab manually.
+        if (already_submitted && status !== 'submitted') {
+            setStatus('submitted');
         }
-    }, [status, isQR]);
+    }, [already_submitted, status]);
 
     const formatTime = (seconds) => {
         const m = Math.floor(seconds / 60).toString().padStart(2, '0');

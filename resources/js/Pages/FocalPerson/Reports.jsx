@@ -669,29 +669,25 @@ export default function Reports() {
                                     <i className={`fa-solid ${showSignatoryOverrides ? 'fa-chevron-up' : 'fa-chevron-down'} text-gray-400`}></i>
                                 </button>
 
-                                {showSignatoryOverrides && (
+                               {showSignatoryOverrides && (
                                     <div className="mt-3 p-4 rounded-xl bg-gray-50/70 border border-gray-200 space-y-2.5">
                                         <p className="text-[11px] text-gray-500">
-                                            All reports use your office&apos;s standardized signatories below, managed by the Feedback Committee / SuperAdmin.
+                                            Reports automatically use your office&apos;s saved signatories below. Click &ldquo;Manage Signatories&rdquo; on the toolbar to add, edit, or remove your office&apos;s signatories.
                                         </p>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] text-gray-600">
-                                            <div className="bg-white border border-gray-200 rounded-lg px-3 py-2">
-                                                <span className="font-bold text-gray-400 uppercase text-[10px] block">Prepared by:</span>
-                                                <span className="font-semibold text-gray-800 uppercase">{signatoryConfig?.prepared_by?.full_name || 'Not yet set'}</span>
-                                                <span className="block text-[10px] text-gray-500">{signatoryConfig?.prepared_by?.designation || '(Unit Head)'}</span>
-                                            </div>
-                                            <div className="bg-white border border-gray-200 rounded-lg px-3 py-2">
-                                                <span className="font-bold text-gray-400 uppercase text-[10px] block">Reviewed by:</span>
-                                                <span className="font-semibold text-gray-800 uppercase">{signatoryConfig?.reviewed_by?.full_name || 'Not yet set'}</span>
-                                                <span className="block text-[10px] text-gray-500">{signatoryConfig?.reviewed_by?.designation || '(Dean/Director)'}</span>
-                                            </div>
-                                            <div className="bg-white border border-gray-200 rounded-lg px-3 py-2">
-                                                <span className="font-bold text-gray-400 uppercase text-[10px] block">Attested:</span>
-                                                <span className="font-semibold text-gray-800 uppercase">{signatoryConfig?.attested_by?.full_name || 'Not yet assigned'}</span>
-                                                <span className="block text-[10px] text-gray-500">{signatoryConfig?.attested_by?.designation || 'Program (VP)'}</span>
-                                            </div>
-                                            <div className="bg-white border border-gray-200 rounded-lg px-3 py-2">
-                                                <span className="font-bold text-gray-400 uppercase text-[10px] block">President:</span>
+                                            {(signatoryConfig?.fields || []).map((field, idx) => (
+                                                <div key={field.id ?? idx} className="bg-white border border-gray-200 rounded-lg px-3 py-2">
+                                                    <span className="font-bold text-gray-400 uppercase text-[10px] block">{field.label}:</span>
+                                                    <span className="font-semibold text-gray-800 uppercase">{field.full_name || 'Not yet set'}</span>
+                                                    {field.designation && (
+                                                        <span className="block text-[10px] text-gray-500">{field.designation}</span>
+                                                    )}
+                                                </div>
+                                            ))}
+                                            <div className="bg-amber-50/50 border border-amber-200 rounded-lg px-3 py-2">
+                                                <span className="font-bold text-amber-800 uppercase text-[10px] block">
+                                                    <i className="fa-solid fa-lock mr-1"></i>President (Locked):
+                                                </span>
                                                 <span className="font-semibold text-gray-800 uppercase">{signatoryConfig?.president?.full_name || 'Not yet configured'}</span>
                                                 <span className="block text-[10px] text-gray-500">{signatoryConfig?.president?.designation || 'President'}</span>
                                             </div>

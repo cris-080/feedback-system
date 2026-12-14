@@ -13,32 +13,82 @@ use Illuminate\Support\Facades\Log;
 
 class SignatoryController extends Controller
 {
-    private function isAdminRole(): bool
+ private function isAdminRole(): bool
     {
         $role = strtolower(trim((string) (auth()->user()->role ?? '')));
         return in_array($role, ['superadmin', 'feedback committee', 'feedbackcommittee'], true);
+    }
+
+    private function isFocalPersonRole(): bool
+    {
+        $role = strtolower(trim((string) (auth()->user()->role ?? '')));
+        return in_array($role, ['focal person', 'focalperson'], true);
     }
 
     public function saveDepartment(UpdateDepartmentSignatoriesRequest $request): RedirectResponse
     {
         $validated = $request->validated();
 
-        Signatory::upsertGlobalSignatories(
-            $validated,
-            auth()->id()
-        );
+        if ($this->isAdminRole()) {
+            $departmentId = $request->filled('department_id') ? (int) $validated['department_id'] : null;
 
-        AuditLog::logAction(
-            'Updated',
-            'Report Signatories',
-            'Updated global report signatories across all offices and reports.'
-        );
+            Signatory::upsertDepartmentSignatories($departmentId, $validated, auth()->id());
 
-        $this->broadcastSafe('all', null);
+            if (array_key_exists('president', $validated)) {
+                Signatory::upsertPresident(
+                    (string) ($validated['president']['full_name'] ?? ''),
+                    $validated['president']['designation'] ?? 'President',
+                    auth()->id()
+                );
+            }
 
-        return back()->with('success', 'Global report signatories saved across all offices and reports.');
+            $scopeName = $departmentId
+                ? (Department::where('department_id', $departmentId)->value('department_name') ?? "Department #{$departmentId}")
+                : 'University-Wide Summary (Global Reports)';
+
+            AuditLog::logAction(
+                'Updated',
+                'Report Signatories',
+                "Updated report signatories for {$scopeName}."
+            );
+
+            $this->broadcastSafe('superadmin', $departmentId);
+            $this->broadcastSafe('feedbackcommittee', $departmentId);
+            if ($departmentId !== null) {
+                $this->broadcastSafe('focalperson', $departmentId);
+            }
+
+            return back()->with('success', "Report signatories saved for {$scopeName}.");
+        }
+
+        if ($this->isFocalPersonRole()) {
+            $departmentId = (int) (auth()->user()->department_id ?? 0);
+            if ($departmentId <= 0) {
+                abort(403, 'No department assigned to your account.');
+            }
+
+            // Focal Persons manage signatories specific to their own office only; University President stays locked.
+            unset($validated['president']);
+
+            Signatory::upsertDepartmentSignatories($departmentId, $validated, auth()->id());
+
+            $scopeName = Department::where('department_id', $departmentId)->value('department_name') ?? 'My Department';
+
+            AuditLog::logAction(
+                'Updated',
+                'Report Signatories',
+                "Updated departmental report signatories for {$scopeName}."
+            );
+
+            $this->broadcastSafe('focalperson', $departmentId);
+            $this->broadcastSafe('feedbackcommittee', $departmentId);
+            $this->broadcastSafe('superadmin', $departmentId);
+
+            return back()->with('success', "Report signatories saved for {$scopeName}.");
+        }
+
+        abort(403, 'Unauthorized action.');
     }
-
     public function savePresident(ManageInstitutionalSignatoryRequest $request): RedirectResponse
     {
         $validated = $request->validated();

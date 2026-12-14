@@ -160,7 +160,7 @@ export default function LandingPage({ form, departmentName, onStart, qrData }) {
 
                             <div className="mt-3 flex items-center justify-center gap-2 text-[11px] text-emerald-800 bg-emerald-50/90 border border-emerald-200/80 px-3 py-1 rounded-full font-semibold">
                                 <i className="fa-solid fa-rotate text-[#009639] text-[10px]"></i>
-                                <span>Secure code auto-rotates every 15 minutes</span>
+                                <span>Secure code auto-rotates every 2 minutes</span>
                             </div>
                         </div>
 
