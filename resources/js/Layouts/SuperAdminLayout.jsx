@@ -36,11 +36,46 @@ export default function SuperAdminLayout({ children, headerTitle }) {
         rolePrefix = 'feedback_committee';
     }
 
-   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
     const [showDropdown, setShowDropdown] = useState(false);
     const [showNotifications, setShowNotifications] = useState(false);
-    
+
+    const userStorageKey = auth?.user?.id || 'guest';
+    const getNotifId = (notif, index) =>
+        String(notif?.id ?? notif?.request_id ?? notif?.admin_request_id ?? index + 1000);
+
+    const [dismissedNotifIds, setDismissedNotifIds] = useState(() => {
+        if (typeof window === 'undefined') return [];
+        try {
+            return JSON.parse(sessionStorage.getItem(`dismissed_notif_ids_${userStorageKey}`) || '[]');
+        } catch {
+            return [];
+        }
+    });
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(`dismissed_notif_ids_${userStorageKey}`) || '[]');
+            setDismissedNotifIds(Array.isArray(saved) ? saved : []);
+        } catch {
+            setDismissedNotifIds([]);
+        }
+    }, [userStorageKey]);
+
+    const visibleNotifications = (recentNotifications || []).filter(
+        (notif, index) => !dismissedNotifIds.includes(getNotifId(notif, index))
+    );
+
+    const visiblePendingCount = Math.max(
+        0,
+        (pendingRequestsCount || 0) -
+            (recentNotifications || []).filter((notif, index) =>
+                dismissedNotifIds.includes(getNotifId(notif, index))
+            ).length
+    );
+
    const dropdownRef = useRef(null);
     const notifRef = useRef(null);
     const skeletonTimerRef = useRef(null);
@@ -291,23 +326,36 @@ export default function SuperAdminLayout({ children, headerTitle }) {
         const isClearAll = targetId === 'all';
         const routeId = isClearAll ? 0 : targetId;
 
-        let destroyRoute;
+        let destroyRoute = null;
         if (isSuperAdmin) {
-            destroyRoute = route('superadmin.notifications.clear', routeId);
+            if (route().has('superadmin.notifications.clear')) {
+                destroyRoute = route('superadmin.notifications.clear', routeId);
+            }
         } else if (isFeedbackCommittee) {
             destroyRoute = route('feedback_committee.requests.destroy', routeId);
         } else {
             destroyRoute = route('focalperson.requests.destroy', routeId);
         }
 
+        if (!destroyRoute) {
+            const idsToDismiss = isClearAll
+                ? (recentNotifications || []).map((notif, index) => getNotifId(notif, index))
+                : [String(targetId)];
+
+            const nextDismissed = Array.from(new Set([...dismissedNotifIds, ...idsToDismiss])).slice(-100);
+            setDismissedNotifIds(nextDismissed);
+            sessionStorage.setItem(`dismissed_notif_ids_${userStorageKey}`, JSON.stringify(nextDismissed));
+            return;
+        }
+
         router.delete(destroyRoute, {
-            data: { 
+            data: {
                 clear_all: isClearAll,
-                from_notification: true
+                from_notification: true,
             },
             preserveScroll: true,
             preserveState: true,
-            only: ['pendingRequestsCount', 'recentNotifications']
+            only: ['pendingRequestsCount', 'recentNotifications'],
         });
     };
     // --- SWEETALERT2 ACTION HANDLERS ---
@@ -576,11 +624,11 @@ export default function SuperAdminLayout({ children, headerTitle }) {
                                 <i className="fa-regular fa-bell text-xl group-hover:scale-110 transition-transform"></i>
                                 
                                 {/* Notification Badge */}
-                                {pendingRequestsCount > 0 && (
+                                {visiblePendingCount > 0 && (
                                     <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center">
                                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FFD700] opacity-75"></span>
                                         <span className="relative inline-flex rounded-full h-4 w-4 bg-[#FFD700] border-2 border-[#009639] text-[9px] font-extrabold text-[#1E6031] items-center justify-center shadow-sm">
-                                            {pendingRequestsCount}
+                                            {visiblePendingCount}
                                         </span>
                                     </span>
                                 )}
@@ -592,7 +640,7 @@ export default function SuperAdminLayout({ children, headerTitle }) {
                                     <div className="px-4 py-3 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
                                         <span className="text-sm font-bold text-gray-800">Notifications</span>
                                         <div className="flex items-center gap-3">
-                                            {recentNotifications?.length > 0 && (
+                                            {visibleNotifications.length > 0 && (
                                                 <button 
                                                     onClick={(e) => handleClearNotification(e, 'all')}
                                                     className="text-[11px] text-emerald-600 hover:text-emerald-800 font-bold transition"
@@ -600,25 +648,26 @@ export default function SuperAdminLayout({ children, headerTitle }) {
                                                     Mark all as done
                                                 </button>
                                             )}
-                                            {pendingRequestsCount > 0 && (
-                                                <span className="text-[10px] bg-[#1E6031] text-white px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">{pendingRequestsCount} New</span>
+                                            {visiblePendingCount > 0 && (
+                                                <span className="text-[10px] bg-[#1E6031] text-white px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">{visiblePendingCount} New</span>
                                             )}
                                         </div>
                                     </div>
                                     
-                                   <div className="max-h-80 overflow-y-auto">
-                                        {recentNotifications && recentNotifications.length > 0 ? (
-                                            recentNotifications.map((notif, index) => {
-                                                // Highly robust fallback to guarantee single-clicks work
-                                                const currentId = notif.id || notif.request_id || notif.admin_request_id || index + 1000;
+                                    <div className="max-h-80 overflow-y-auto">
+                                        {visibleNotifications.length > 0 ? (
+                                            visibleNotifications.map((notif, index) => {
+                                                const currentId = getNotifId(notif, index);
                                                 return (
                                                 <div key={`notif-${currentId}`} className="group relative flex items-start px-4 py-3 border-b border-gray-100 hover:bg-gray-50 transition">
                                                     
-                                                   {/* Clickable Area */}
+                                                    {/* Clickable Area */}
                                                     <Link 
                                                         href={notif.is_harassment 
                                                             ? route(`${rolePrefix}.feedbacks.index`)
-                                                            : (isFeedbackCommittee ? route('feedback_committee.requests.index') : route('focalperson.requests.index'))
+                                                            : isSuperAdmin
+                                                                ? route('superadmin.dashboard')
+                                                                : (isFeedbackCommittee ? route('feedback_committee.requests.index') : route('focalperson.requests.index'))
                                                         }
                                                         className="flex items-start flex-1"
                                                         onClick={() => setShowNotifications(false)}
