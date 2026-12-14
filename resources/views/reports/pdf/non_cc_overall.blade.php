@@ -27,6 +27,16 @@
         </thead>
         <tbody>
             <tr class="subhead">
+                <td colspan="3">Client Type</td>
+            </tr>
+            @foreach($client_types ?? [] as $ct)
+                <tr>
+                    <td class="indent">{{ $ct['name'] }}</td>
+                    <td class="text-center">{{ $ct['freq'] }}</td>
+                    <td class="text-center nowrap">{{ $ct['pct'] }}</td>
+                </tr>
+            @endforeach
+            <tr class="subhead">
                 <td colspan="3">Sex</td>
             </tr>
             <tr>
@@ -39,6 +49,13 @@
                 <td class="text-center">{{ $sex_f }}</td>
                 <td class="text-center nowrap">{{ $sex_f_p }}</td>
             </tr>
+            @if(($sex_na ?? 0) > 0)
+                <tr>
+                    <td class="indent">Prefer not to say</td>
+                    <td class="text-center">{{ $sex_na }}</td>
+                    <td class="text-center nowrap">{{ $sex_na_p }}</td>
+                </tr>
+            @endif
         </tbody>
     </table>
 

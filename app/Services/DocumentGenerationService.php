@@ -86,6 +86,27 @@ class DocumentGenerationService
             'sex_na_p' => ($data['demographics']['sex']['Prefer not to say']['percent'] ?? 0) . '%',
         ];
 
+        // Dynamic Client Types (supports both ARTA and academic/institutional client types)
+        $clientTypes = [];
+        foreach ($data['demographics']['client_type'] ?? [] as $name => $metrics) {
+            $cleanName = trim((string) $name);
+            if (($metrics['count'] ?? 0) > 0 && strtoupper($cleanName) !== 'N/A') {
+                $clientTypes[] = [
+                    'name' => $cleanName,
+                    'freq' => $metrics['count'],
+                    'pct'  => ($metrics['percent'] ?? 0) . '%',
+                ];
+            }
+        }
+        if (empty($clientTypes)) {
+            $clientTypes = [
+                ['name' => 'Citizen', 'freq' => $viewData['ct_cit'], 'pct' => $viewData['ct_cit_p']],
+                ['name' => 'Business', 'freq' => $viewData['ct_bus'], 'pct' => $viewData['ct_bus_p']],
+                ['name' => 'Government', 'freq' => $viewData['ct_gov'], 'pct' => $viewData['ct_gov_p']],
+            ];
+        }
+        $viewData['client_types'] = $clientTypes;
+
         // Regions
         $regions = [];
         foreach ($data['demographics']['region'] ?? [] as $name => $metrics) {
