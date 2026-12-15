@@ -95,6 +95,7 @@ Route::prefix('feedback-committee')->name('feedback_committee.')->group(function
     Route::delete('/forms/{id}', [FormController::class, 'destroy'])->name('forms.destroy');
     Route::put('/forms/{form}/archive', [FormController::class, 'archive'])->name('forms.archive');
     Route::put('/forms/{form}/publish', [FormController::class, 'publish'])->name('forms.publish');
+    Route::put('/forms/{form}/unpublish', [FormController::class, 'unpublish'])->name('forms.unpublish');
     Route::get('/forms/{id}/preview', function ($id) {
         return redirect("/feedback?kiosk=true&token=" . Crypt::encryptString($id));
     })->name('forms.preview');

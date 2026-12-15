@@ -16,15 +16,15 @@
                 $hasNamedProvider = $providerName !== '' && !in_array(strtolower($providerName), $providerPlaceholders, true);
                 $providerPosition = trim((string) ($details['service_provider_position'] ?? ''));
                 $hasPosition = $providerPosition !== '' && !in_array(strtolower($providerPosition), $providerPlaceholders, true);
+                $respondentEmail = trim((string) ($details['respondent_email'] ?? $details['email_address'] ?? ''));
             @endphp
 
             <div style="background-color: #fef2f2; border-left: 4px solid #dc2626; padding: 15px; margin: 20px 0;">
                 <p style="margin: 0 0 10px 0;"><strong>Department/Office:</strong> {{ $details['department_name'] }}</p>
-                @if($hasNamedProvider)
-                    <p style="margin: 0 0 10px 0;">
-                        <strong>Reported Service Provider:</strong> {{ $providerName }}@if($hasPosition) ({{ $providerPosition }})@endif
-                    </p>
-                @endif
+                <p style="margin: 0 0 10px 0;">
+                    <strong>Service Provider Name:</strong> {{ $hasNamedProvider ? $providerName : 'Not specified' }}@if($hasNamedProvider && $hasPosition) ({{ $providerPosition }})@endif
+                </p>
+                <p style="margin: 0 0 10px 0;"><strong>Respondent Email:</strong> {{ $respondentEmail !== '' ? $respondentEmail : 'Not provided' }}</p>
                 <p style="margin: 0 0 10px 0;"><strong>Transaction Date:</strong> {{ \Carbon\Carbon::parse($details['transaction_date'])->format('F j, Y') }}</p>
                 <p style="margin: 0;"><strong>Provided Details/Narrative:</strong></p>
                 <p style="margin: 5px 0 0 0; font-style: italic; color: #555;">"{{ $details['harassment_details'] }}"</p>

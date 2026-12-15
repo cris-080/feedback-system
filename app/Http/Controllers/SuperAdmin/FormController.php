@@ -91,6 +91,21 @@ class FormController extends Controller
 
         return back()->with('success', "Form published successfully! Previous active {$form->form_type} form for this department has been archived.");
     }
+
+    public function unpublish($id)
+    {
+        $form = Form::findOrFail($id);
+
+        if ($form->status !== 'Active') {
+            return back()->with('error', 'Only active forms can be unpublished.');
+        }
+
+        $form->update(['status' => 'Draft']);
+
+        AuditLog::logAction('Unpublished', 'Forms', "Unpublished {$form->form_type} form (ID: {$id}) and reverted it to Draft.");
+
+        return back()->with('success', 'Form unpublished successfully and reverted to Draft.');
+    }
     
    
 

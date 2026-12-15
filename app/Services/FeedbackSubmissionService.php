@@ -94,7 +94,7 @@ class FeedbackSubmissionService
                         }
                     }
 
-                   // CAPTURE: Extract the harassment explanation for the email body
+                    // CAPTURE: Extract the harassment explanation for the email body
                     if ($isHarassmentDetailsField && isset($validated['answers'][$fieldId])) {
                         $detailsText = trim($validated['answers'][$fieldId]);
                         if (!empty($detailsText) && !in_array(strtolower($detailsText), $placeholders)) {
@@ -102,14 +102,19 @@ class FeedbackSubmissionService
                         }
                     }
 
-                    if (str_contains($fieldLabel, 'name of service provider') && isset($validated['answers'][$fieldId]) && is_string($validated['answers'][$fieldId])) {
+                    $isPositionField = str_contains($fieldLabel, 'position')
+                        && (str_contains($fieldLabel, 'service provider') || str_contains($fieldLabel, 'personnel') || str_contains($fieldLabel, 'staff') || str_contains($fieldLabel, 'employee'));
+                    $isProviderNameField = !$isPositionField
+                        && (str_contains($fieldLabel, 'service provider') || str_contains($fieldLabel, 'name of personnel') || str_contains($fieldLabel, 'personnel name'));
+
+                    if ($isProviderNameField && isset($validated['answers'][$fieldId]) && is_string($validated['answers'][$fieldId])) {
                         $rawProvider = trim($validated['answers'][$fieldId]);
                         if ($rawProvider !== '' && !in_array(strtolower($rawProvider), $providerPlaceholders, true)) {
                             $serviceProviderName = $rawProvider;
                         }
                     }
 
-                    if (str_contains($fieldLabel, 'position of service provider') && isset($validated['answers'][$fieldId]) && is_string($validated['answers'][$fieldId])) {
+                    if ($isPositionField && isset($validated['answers'][$fieldId]) && is_string($validated['answers'][$fieldId])) {
                         $rawPosition = trim($validated['answers'][$fieldId]);
                         if ($rawPosition !== '' && !in_array(strtolower($rawPosition), $providerPlaceholders, true)) {
                             $serviceProviderPosition = $rawPosition;
@@ -192,9 +197,10 @@ class FeedbackSubmissionService
                 'harassment_details'        => $harassmentDetails,
                 'service_provider'          => $serviceProviderName,
                 'service_provider_position' => $serviceProviderPosition,
+                'respondent_email'          => !empty($validated['email_address']) ? trim((string) $validated['email_address']) : null,
             ];
             
-           try {
+            try {
                 Mail::to($recipients)->send(new HarassmentAlertMail($emailData));
             } catch (\Exception $e) {
                 // Log error but don't crash the form submission for the user!

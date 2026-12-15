@@ -86,12 +86,42 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
             confirmButtonText: '<i class="fa-solid fa-upload"></i> Yes, Publish it!'
         }).then((result) => {
             if (result.isConfirmed) {
-                router.put(route('superadmin.forms.publish', formId), {}, { 
+                router.put(route(`${routePrefix}.forms.publish`, formId), {}, { 
                     preserveScroll: true,
                     onSuccess: () => {
                         Swal.fire({
                             title: 'Published!',
                             text: `"${formTitle}" has been successfully published.`,
+                            icon: 'success',
+                            toast: true,
+                            position: 'top-end',
+                            timer: 3000,
+                            timerProgressBar: true,
+                            showConfirmButton: false
+                        });
+                    }
+                });
+            }
+        });
+    };
+
+    const handleUnpublish = (formId, formTitle) => {
+        Swal.fire({
+            title: 'Unpublish Form?',
+            text: `"${formTitle}" will be taken offline and reverted to Draft status.`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#ea580c',
+            cancelButtonColor: '#6b7280',
+            confirmButtonText: '<i class="fa-solid fa-eye-slash"></i> Yes, Unpublish it!'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                router.put(route(`${routePrefix}.forms.unpublish`, formId), {}, { 
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        Swal.fire({
+                            title: 'Unpublished!',
+                            text: `"${formTitle}" has been reverted to Draft.`,
                             icon: 'success',
                             toast: true,
                             position: 'top-end',
@@ -295,6 +325,13 @@ export default function ManageForms({forms, uniqueDepartments, filters, isSuperA
                                                                 <button onClick={() => handlePublish(form.form_id, displayTitle)} 
                                                                     className="w-8 h-8 bg-green-100 text-green-600 hover:bg-green-600 hover:text-white rounded inline-flex justify-center items-center transition" title="Publish">
                                                                     <i className="fa-solid fa-upload"></i>
+                                                                </button>
+                                                            )}
+
+                                                            {form.status === 'Active' && (
+                                                                <button onClick={() => handleUnpublish(form.form_id, displayTitle)} 
+                                                                    className="w-8 h-8 bg-orange-100 text-orange-600 hover:bg-orange-600 hover:text-white rounded inline-flex justify-center items-center transition" title="Unpublish">
+                                                                    <i className="fa-solid fa-eye-slash"></i>
                                                                 </button>
                                                             )}
                                                             

@@ -230,7 +230,7 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
                 end_date: formatDateYMD(yNow, mIdx, lastDay),
             }));
         } else if (periodKey === 'LAST_MONTH') {
-            const lastMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            const lastMonthDate = new Date(now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear(), now.getMonth() - 1, 1);
             const mIdx = lastMonthDate.getMonth();
             const yLast = lastMonthDate.getFullYear();
             const lastDay = new Date(yLast, mIdx + 1, 0).getDate();
@@ -248,14 +248,6 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
                 start_date: formatDateYMD(yr, mIdx, 1),
                 end_date: formatDateYMD(yr, mIdx, lastDay),
             }));
-        } else if (periodKey === 'Q1') {
-            setData((prev) => ({ ...prev, start_date: `${yr}-01-01`, end_date: `${yr}-03-31` }));
-        } else if (periodKey === 'Q2') {
-            setData((prev) => ({ ...prev, start_date: `${yr}-04-01`, end_date: `${yr}-06-30` }));
-        } else if (periodKey === 'Q3') {
-            setData((prev) => ({ ...prev, start_date: `${yr}-07-01`, end_date: `${yr}-09-30` }));
-        } else if (periodKey === 'Q4') {
-            setData((prev) => ({ ...prev, start_date: `${yr}-10-01`, end_date: `${yr}-12-31` }));
         } else if (periodKey === 'SEM1') {
             setData((prev) => ({ ...prev, start_date: `${yr}-08-01`, end_date: `${yr}-12-31` }));
         } else if (periodKey === 'SEM2') {
@@ -1114,10 +1106,6 @@ export default function Reports({ departments = [], reports = { data: [] }, coun
                                     {[
                                         { id: 'THIS_MONTH', label: 'This Month' },
                                         { id: 'LAST_MONTH', label: 'Last Month' },
-                                        { id: 'Q1', label: 'Q1' },
-                                        { id: 'Q2', label: 'Q2' },
-                                        { id: 'Q3', label: 'Q3' },
-                                        { id: 'Q4', label: 'Q4' },
                                         { id: 'FULL', label: 'Full Year' },
                                     ].map((pill) => (
                                         <button

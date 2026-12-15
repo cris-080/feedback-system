@@ -159,10 +159,6 @@ export default function Reports() {
         } else if (preset === 'last_month') {
             start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
             end = new Date(now.getFullYear(), now.getMonth(), 0);
-        } else if (preset === 'quarter') {
-            const quarter = Math.floor(now.getMonth() / 3);
-            start = new Date(now.getFullYear(), quarter * 3, 1);
-            end = new Date(now.getFullYear(), (quarter + 1) * 3, 0);
         } else if (preset === 'ytd') {
             start = new Date(now.getFullYear(), 0, 1);
             end = now;
@@ -587,7 +583,6 @@ export default function Reports() {
                                     </span>
                                     <button type="button" onClick={() => handlePresetSelect('this_month')} className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 transition">This Month</button>
                                     <button type="button" onClick={() => handlePresetSelect('last_month')} className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 transition">Last Month</button>
-                                    <button type="button" onClick={() => handlePresetSelect('quarter')} className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 transition">This Quarter</button>
                                     <button type="button" onClick={() => handlePresetSelect('ytd')} className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 transition">Year to Date</button>
                                 </div>
 
