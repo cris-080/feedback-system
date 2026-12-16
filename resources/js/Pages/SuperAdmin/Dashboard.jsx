@@ -691,7 +691,8 @@ export default function Dashboard({ metrics, recentAccounts, recentForms, isSupe
                                     <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 pb-4 border-b border-gray-100">
                                         <div className="flex items-center gap-2">
                                             <i className="fa-solid fa-award text-blue-600 text-base"></i>
-                                            <h2 className="text-base font-bold text-gray-900 tracking-tight">Office Performance Benchmark</h2>
+                                            <h2 className="text-base font-bold text-gray-900 tracking-tight">Performance Benchmark</h2>
+                                             <p className="text-sm text-gray-500 mb-4">Compare department/office/division performance based on client feedback.</p>
                                         </div>
                                     </div>
 
@@ -702,7 +703,7 @@ export default function Dashboard({ metrics, recentAccounts, recentForms, isSupe
                                                 <i className="fa-solid fa-chart-bar text-gray-300 text-xl"></i>
                                             </div>
                                             <p className="text-sm font-bold text-gray-400">No performance data yet</p>
-                                            <p className="text-xs text-gray-400 mt-1 max-w-xs text-center">Offices will be ranked here once client feedback is collected.</p>
+                                            <p className="text-xs text-gray-400 mt-1 max-w-xs text-center">Departments/Offices/Divisions will be ranked here once client feedback is collected.</p>
                                         </div>
                                     ) : (
                                         <div className="w-full h-[350px] overflow-y-auto pr-2 custom-scrollbar">
